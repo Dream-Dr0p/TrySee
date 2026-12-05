@@ -1,0 +1,51 @@
+/*
+ * 视探 · 设计令牌（两端共用）
+ * 只放原始值，不放组件语义类；改这里即改两端视觉基线。
+ */
+:root {
+  /* 主色：暖橙，匹配「见面/轻社交」调性 */
+  --vt-color-primary: #ff6b35;
+  --vt-color-primary-soft: #fff1eb;
+  --vt-color-primary-strong: #e0551f;
+
+  /* 中性 */
+  --vt-color-bg: #fafafa;
+  --vt-color-surface: #ffffff;
+  --vt-color-border: #e8e8ed;
+  --vt-color-text: #1a1a1f;
+  --vt-color-text-secondary: #6b6b76;
+  --vt-color-text-disabled: #a8a8b3;
+
+  /* 语义 */
+  --vt-color-success: #22a06b;
+  --vt-color-warning: #e0a100;
+  --vt-color-danger: #e5484d;
+
+  /* 间距（4 的倍数） */
+  --vt-space-1: 4px;
+  --vt-space-2: 8px;
+  --vt-space-3: 12px;
+  --vt-space-4: 16px;
+  --vt-space-5: 24px;
+  --vt-space-6: 32px;
+  --vt-space-7: 48px;
+
+  /* 圆角 */
+  --vt-radius-sm: 8px;
+  --vt-radius-md: 12px;
+  --vt-radius-lg: 20px;
+  --vt-radius-pill: 999px;
+
+  /* 阴影 */
+  --vt-shadow-card: 0 2px 12px rgba(26, 26, 31, 0.08);
+  --vt-shadow-float: 0 8px 28px rgba(26, 26, 31, 0.14);
+
+  /* 字体 */
+  --vt-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+
+  /* 层级 */
+  --vt-z-nav: 100;
+  --vt-z-sheet: 200;
+  --vt-z-toast: 300;
+}

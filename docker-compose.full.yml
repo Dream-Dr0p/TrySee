@@ -1,0 +1,44 @@
+# 全栈叠加文件：与基础依赖文件合并使用
+#   docker compose -f docker-compose.yml -f docker-compose.full.yml up -d --build
+# 前提：先 pnpm -r build 产出两端 dist（nginx 直接挂载静态产物）
+
+services:
+  backend:
+    build:
+      context: ./services/vt-server
+    container_name: vt-backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vt}
+      MYSQL_USER: ${MYSQL_USER:-vt}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_vt}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-please-change-32bytes}
+      ADMIN_SEED_USERNAME: ${ADMIN_SEED_USERNAME:-superadmin}
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-admin123}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: vt-nginx
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8088}:80"
+    volumes:
+      - ./deploy/nginx/vt.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./apps/user-web/dist:/usr/share/nginx/html:ro
+      - ./apps/admin-web/dist:/usr/share/nginx/html/admin:ro
+    depends_on:
+      backend:
+        condition: service_started

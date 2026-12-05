@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--vt-color-bg);
+  color: var(--vt-color-text);
+  font-family: var(--vt-font-sans);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,0 +1,51 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--vt-color-bg);
+  color: var(--vt-color-text);
+  font-family: var(--vt-font-sans);
+}
+
+.admin-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--vt-space-4) var(--vt-space-6);
+  background: var(--vt-color-surface);
+  border-bottom: 1px solid var(--vt-color-border);
+}
+
+.admin-header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.admin-main {
+  flex: 1;
+  padding: var(--vt-space-6);
+}
+
+.admin-card {
+  max-width: 640px;
+}
+
+.admin-hint {
+  color: var(--vt-color-text-secondary);
+  font-size: 13px;
+}

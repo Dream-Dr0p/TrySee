@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 10+ 默认禁止依赖执行构建脚本；esbuild 安装时需要跑 postinstall 下载二进制
+allowBuilds:
+  '@openapitools/openapi-generator-cli': true
+  esbuild: true

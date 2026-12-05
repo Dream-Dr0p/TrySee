@@ -1,0 +1,15 @@
+{
+  "name": "vt",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:user": "pnpm --filter @vt/user-web dev",
+    "dev:admin": "pnpm --filter @vt/admin-web dev",
+    "gen:api": "pnpm --filter @vt/api-client gen:api",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

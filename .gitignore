@@ -1,0 +1,34 @@
+# ── 密钥与本地配置 ──
+.env
+.env.local
+*.local.env
+
+# ── Java / Maven ──
+target/
+*.class
+*.jar
+!services/vt-server/.mvn/wrapper/maven-wrapper.jar
+
+# ── Node / 前端 ──
+node_modules/
+dist/
+.vite/
+.pnpm-store/
+*.tsbuildinfo
+
+# ── 生成代码（由 OpenAPI 产出，不入库）──
+packages/api-client/src/generated/
+**/src/generated/
+
+# ── 日志与运行时产物 ──
+logs/
+*.log
+tmp/
+.tmp/
+
+# ── IDE / 操作系统 ──
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

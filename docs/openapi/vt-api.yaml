@@ -1,0 +1,536 @@
+openapi: 3.1.0
+
+info:
+  title: 视探 API
+  version: 0.1.0
+  description: >
+    契约真源。用户端前缀 /api/v1/auth 与 /api/v1/user，管理端前缀 /api/v1/admin。
+    所有响应统一为 { code, message, i18nKey, traceId, data }，成功时 code=0。
+    对外标识一律使用 publicId（ULID），禁止出现数据库主键。
+
+tags:
+  - name: userSms
+    description: 用户端短信验证码（迭代 0 已实现，开发环境固定码）
+  - name: userAuth
+    description: 用户端认证（手机号 + 短信验证码）
+  - name: adminAuth
+    description: 管理端认证（独立账号密码）
+  - name: userProfile
+    description: 我的资料与兴趣
+  - name: adminInterest
+    description: 管理端兴趣词表
+
+paths:
+  /api/v1/auth/sms-code:
+    post:
+      operationId: sendSmsCode
+      tags: [userSms]
+      x-client: user
+      summary: 发送短信验证码（开发环境固定 123456）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SmsCodeRequest' }
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/login:
+    post:
+      operationId: userLogin
+      tags: [userAuth]
+      x-client: user
+      summary: 用户端登录（手机号 + 验证码，未注册则自动创建）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserLoginRequest' }
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/refresh:
+    post:
+      operationId: userRefresh
+      tags: [userAuth]
+      x-client: user
+      summary: 用户端刷新 Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/auth/login:
+    post:
+      operationId: adminLogin
+      tags: [adminAuth]
+      x-client: admin
+      summary: 管理端登录（账号密码，不提供注册）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminLoginRequest' }
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/auth/refresh:
+    post:
+      operationId: adminRefresh
+      tags: [adminAuth]
+      x-client: admin
+      summary: 管理端刷新 Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/profile:
+    get:
+      operationId: getMyProfile
+      tags: [userProfile]
+      x-client: user
+      summary: 获取我的资料
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateMyProfile
+      tags: [userProfile]
+      x-client: user
+      summary: 更新我的资料（完成后 profileStatus=COMPLETE）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/interests:
+    get:
+      operationId: getMyInterests
+      tags: [userProfile]
+      x-client: user
+      summary: 获取我的兴趣标签
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagListResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateMyInterests
+      tags: [userProfile]
+      x-client: user
+      summary: 覆盖式更新我的兴趣标签（最多 10 个）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateInterestsRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagListResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/interests:
+    get:
+      operationId: listInterests
+      tags: [adminInterest]
+      x-client: admin
+      summary: 兴趣词列表（游标分页）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - name: keyword
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagPageResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createInterest
+      tags: [adminInterest]
+      x-client: admin
+      summary: 新增兴趣词（写审计日志）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInterestRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/interests/{publicId}:
+    put:
+      operationId: updateInterest
+      tags: [adminInterest]
+      x-client: admin
+      summary: 修改兴趣词
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateInterestRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteInterest
+      tags: [adminInterest]
+      x-client: admin
+      summary: 停用兴趣词（软删除，写审计日志）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Error:
+      description: 统一错误响应，code 非 0
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    # ── 认证 ──────────────────────────────────────────────
+    SmsCodeRequest:
+      type: object
+      required: [phone, scene]
+      properties:
+        phone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+          example: '13800138000'
+        scene:
+          type: string
+          enum: [REGISTER, LOGIN]
+
+    UserLoginRequest:
+      type: object
+      required: [phone, code]
+      properties:
+        phone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+        code:
+          type: string
+          pattern: '^\d{6}$'
+
+    AdminLoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 32
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    AuthToken:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: access token 有效期（秒）
+        profileStatus:
+          type: string
+          enum: [INCOMPLETE, COMPLETE]
+          description: 仅用户端返回
+
+    # ── 资料与兴趣 ────────────────────────────────────────
+    Profile:
+      type: object
+      properties:
+        publicId:
+          type: string
+        nickname:
+          type: string
+        avatarUrl:
+          type: string
+        bio:
+          type: string
+        gender:
+          type: string
+          enum: [MALE, FEMALE, UNKNOWN]
+        birthYear:
+          type: integer
+        profileStatus:
+          type: string
+          enum: [INCOMPLETE, COMPLETE]
+        interests:
+          type: array
+          items: { $ref: '#/components/schemas/InterestTag' }
+
+    UpdateProfileRequest:
+      type: object
+      required: [nickname, gender, birthYear]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 20
+        avatarKey:
+          type: string
+          description: MinIO object key，由上传接口返回
+        bio:
+          type: string
+          maxLength: 200
+        gender:
+          type: string
+          enum: [MALE, FEMALE, UNKNOWN]
+        birthYear:
+          type: integer
+          minimum: 1900
+          maximum: 2013
+
+    InterestTag:
+      type: object
+      required: [publicId, code, name]
+      properties:
+        publicId:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+
+    UpdateInterestsRequest:
+      type: object
+      required: [tagCodes]
+      properties:
+        tagCodes:
+          type: array
+          maxItems: 10
+          items: { type: string }
+
+    CreateInterestRequest:
+      type: object
+      required: [code, nameZh]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z0-9_]{2,32}$'
+        nameZh:
+          type: string
+          maxLength: 16
+        nameEn:
+          type: string
+          maxLength: 32
+
+    UpdateInterestRequest:
+      type: object
+      properties:
+        nameZh:
+          type: string
+          maxLength: 16
+        nameEn:
+          type: string
+          maxLength: 32
+        enabled:
+          type: boolean
+
+    # ── 响应封装（每个响应独立建模，避免生成器泛型缺陷）──────
+    PlainResponse:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+        i18nKey:
+          type: string
+        traceId:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: integer
+          example: 2002
+        message:
+          type: string
+        i18nKey:
+          type: string
+        traceId:
+          type: string
+
+    AuthTokenResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AuthToken' }
+
+    ProfileResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Profile' }
+
+    TagResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/InterestTag' }
+
+    TagListResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/InterestTag' }
+
+    TagPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/InterestPage' }
+
+    InterestPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InterestTag' }
+        nextCursor:
+          type: string
+        hasMore:
+          type: boolean

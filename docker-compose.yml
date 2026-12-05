@@ -1,0 +1,115 @@
+# 视探 · 本地基础设施
+# 仅包含迭代 0 需要的三件依赖；backend / nginx 见 docker-compose.full.yml（迭代 0 第 8 步）
+# 用法：先 `Copy-Item .env.example .env` 并改密码，再 `docker compose up -d`
+
+name: vt
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: vt-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --max-connections=200
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?必须在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vt}
+      MYSQL_USER: ${MYSQL_USER:-vt}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?必须在 .env 中设置 MYSQL_PASSWORD}
+      TZ: UTC
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # $$ 是 compose 转义，容器内实际执行 mysqladmin ping -p$MYSQL_ROOT_PASSWORD
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - vt-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: vt-redis
+    restart: unless-stopped
+    # 纯缓存用途：不落盘（推荐快照丢失后前端会拿到 410 并静默刷新，可接受）
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - vt-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: vt-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?必须在 .env 中设置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?必须在 .env 中设置 MINIO_ROOT_PASSWORD}
+      # 浏览器直传需要 CORS；这里同时放行两个 Vite 开发端口与 nginx 入口
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173,http://localhost:5174,http://localhost
+      TZ: UTC
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    # 注意：minio 镜像不含 curl/mc，无法做容器内 healthcheck。
+    # 依赖方 minio-init 自己带重试循环，宿主机侧由 scripts/dev-up.ps1 轮询 /minio/health/live。
+    networks:
+      - vt-net
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: vt-minio-init
+    restart: "no"
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      APP_STORAGE_BUCKET: ${APP_STORAGE_BUCKET:-vt-media}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+          echo "waiting for minio ..."
+          sleep 2
+        done
+        mc mb --ignore-existing "local/$${APP_STORAGE_BUCKET}"
+        # 私有桶：所有读写必须走预签名
+        mc anonymous set none "local/$${APP_STORAGE_BUCKET}"
+        echo "minio bucket ready: $${APP_STORAGE_BUCKET}"
+    networks:
+      - vt-net
+
+volumes:
+  mysql-data:
+  minio-data:
+
+networks:
+  vt-net:
+    driver: bridge
