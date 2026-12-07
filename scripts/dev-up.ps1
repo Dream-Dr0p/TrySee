@@ -1,4 +1,4 @@
-﻿﻿﻿﻿#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     视探 · 迭代 0 / 第 1 步
     启动本地基础设施（MySQL / Redis / MinIO）并等待就绪。

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿# 契约自检：spec 结构完整 → 生成客户端 → 客户端能编译
+﻿# 契约自检：spec 结构完整 → 生成客户端 → 客户端能编译
 # 用法：pwsh -File scripts/openapi-check.ps1（或 .\scripts\openapi-check.ps1）
 # 注意：不能用 $ErrorActionPreference = 'Stop'。PowerShell 5.1 会把 pnpm 写到
 # stderr 的命令回显当成终止性错误，导致脚本在第一步就退出。统一用 $LASTEXITCODE 判定。
