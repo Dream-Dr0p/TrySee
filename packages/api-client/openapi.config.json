@@ -1,11 +1,7 @@
 {
-  "supportsES6": true,
-  "withSeparateModelsAndApi": true,
-  "apiPackage": "api",
-  "modelPackage": "models",
-  "useSingleRequestParameter": true,
-  "withInterfaces": true,
-  "enumUnknownDefaultCase": true,
-  "modelPropertyNaming": "camelCase",
-  "stringEnums": true
+  "projectName": "vt-api-client",
+  "moduleName": "VtApiClient",
+  "usePromises": true,
+  "emitJSDoc": true,
+  "useInheritance": false
 }

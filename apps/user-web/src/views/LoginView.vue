@@ -1,6 +1,6 @@
-<script setup lang="ts">
+<script setup>
 import { ref } from "vue";
-import { ApiError, SmsCodeRequestSceneEnum, unwrap } from "@vt/api-client";
+import { ApiError, toApiError, unwrap } from "@vt/api-client";
 import { userSmsApi } from "../api/client";
 
 const phone = ref("13800138000");
@@ -11,14 +11,13 @@ async function sendCode() {
   sending.value = true;
   tip.value = "";
   try {
-    const response = await userSmsApi.sendSmsCode({
-      smsCodeRequest: { phone: phone.value, scene: SmsCodeRequestSceneEnum.Login },
-    });
-    unwrap(response.data);
+    const body = await userSmsApi.sendSmsCode({ phone: phone.value, scene: "LOGIN" });
+    unwrap(body);
     tip.value = "验证码已发送（开发环境固定 123456，5 分钟内有效）";
   } catch (error) {
+    const apiError = toApiError(error);
     tip.value =
-      error instanceof ApiError ? `${error.message}（${error.code}）` : "网络异常，请稍后重试";
+      apiError instanceof ApiError ? `${apiError.message}（${apiError.code}）` : "网络异常，请稍后重试";
   } finally {
     sending.value = false;
   }

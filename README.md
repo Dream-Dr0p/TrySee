@@ -11,8 +11,8 @@
 | 后端 | Java 17 · Spring Boot 3.5.16 · MyBatis-Plus · Flyway · jjwt 0.12 |
 | 数据库 | MySQL 8.0（utf8mb4，`DATETIME(3)`，软删除） |
 | 中间件 | Redis 7（验证码 / 推荐快照）· MinIO（预签名直传） |
-| 前端 | Vue 3 · Vite · TypeScript；用户端 Tailwind，管理端 Element Plus |
-| 契约 | OpenAPI 3.1 单一真源 → 生成 Java 接口 + TypeScript axios 客户端 |
+| 前端 | Vue 3 · Vite · JavaScript（无 TS）；用户端 Tailwind，管理端 Element Plus |
+| 契约 | OpenAPI 3.1 单一真源 → 生成 Java 接口 + JavaScript 客户端（superagent） |
 | 质量门 | ArchUnit 分层断言 · Testcontainers 迁移用例 · CI 三 job |
 
 ## 目录结构
@@ -93,7 +93,8 @@ docker compose -f docker-compose.yml -f docker-compose.full.yml up -d --build
 | `.ps1` 报莫名其妙的语法错误 | 文件必须是 **UTF-8 with BOM**，否则 PS 5.1 按 ANSI 解析中文 |
 | 脚本跑一步就退出 | 别写 `$ErrorActionPreference='Stop'`，docker/pnpm 写 stderr 会被当成终止性错误 |
 | `pnpm install` 拒跑构建脚本 | 在 `pnpm-workspace.yaml` 的 `allowBuilds` 放行（esbuild、openapi-generator-cli） |
-| `vue-tsc` 报找不到模块 | pnpm 严格依赖，用到 `axios`/`vue-router` 的那一端必须自己声明 |
+| `vue-tsc`/构建报找不到模块 | pnpm 严格依赖，用到 `vue-router` 的那一端必须自己声明 |
+| 生成模型出现 `Duplicate argument name` | `javascript` 生成器在有 `required` 的模型上会重复渲染形参，`post-gen.mjs` 已自动去重 |
 
 ## 下一步
 

@@ -9,7 +9,6 @@
     "dev:user": "pnpm --filter @vt/user-web dev",
     "dev:admin": "pnpm --filter @vt/admin-web dev",
     "gen:api": "pnpm --filter @vt/api-client gen:api",
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck"
+    "build": "pnpm -r build"
   }
 }

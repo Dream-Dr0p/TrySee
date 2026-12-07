@@ -1,9 +1,8 @@
-<script setup lang="ts">
+<script setup>
 import { reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage } from "element-plus";
-import { ApiError, REFRESH_TOKEN_KEYS, TOKEN_KEYS, unwrap } from "@vt/api-client";
-import type { AuthToken } from "@vt/api-client";
+import { ApiError, REFRESH_TOKEN_KEYS, TOKEN_KEYS, toApiError, unwrap } from "@vt/api-client";
 import { adminAuthApi } from "../api/client";
 
 const router = useRouter();
@@ -15,18 +14,17 @@ const form = reactive({ username: "superadmin", password: "admin123" });
 async function submit() {
   loading.value = true;
   try {
-    const response = await adminAuthApi.adminLogin({ adminLoginRequest: { ...form } });
-    const token = unwrap<AuthToken>(response.data);
+    const body = await adminAuthApi.adminLogin({ ...form });
+    const token = unwrap(body);
     localStorage.setItem(TOKEN_KEYS.admin, token.accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEYS.admin, token.refreshToken);
     ElMessage.success("登录成功");
     await router.push("/");
   } catch (error) {
-    if (error instanceof ApiError) {
-      ElMessage.error(`${error.message}（${error.code}）`);
-    } else {
-      ElMessage.error(error instanceof Error ? error.message : "登录失败");
-    }
+    const apiError = toApiError(error);
+    ElMessage.error(
+      apiError instanceof ApiError ? `${apiError.message}（${apiError.code}）` : apiError.message,
+    );
   } finally {
     loading.value = false;
   }
