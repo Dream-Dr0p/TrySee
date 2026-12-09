@@ -81,6 +81,23 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/v1/auth/logout:
+    post:
+      operationId: userLogout
+      tags: [userAuth]
+      x-client: user
+      summary: 退出登录（token_version 自增，全端失效）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 已退出
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/auth/login:
     post:
       operationId: adminLogin
@@ -156,6 +173,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ProfileResponse' }
         default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/avatar:
+    put:
+      operationId: uploadMyAvatar
+      tags: [userProfile]
+      x-client: user
+      summary: 上传我的头像（仅 JPEG/PNG 且 ≤2MB，服务端重编码后入库）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvatarResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/avatar/{publicId}:
+    get:
+      operationId: getUserAvatar
+      tags: [userProfile]
+      x-client: user
+      summary: 获取头像（公开只读，返回 JPEG 字节）
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: v
+          in: query
+          required: false
+          description: 内容版本（sha256 前 8 位），仅用于缓存失效
+          schema: { type: string }
+      responses:
+        '200':
+          description: JPEG 图片
+          headers:
+            ETag:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string }
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
           $ref: '#/components/responses/Error'
 
   /api/v1/user/interests:
@@ -247,7 +324,7 @@ paths:
       operationId: updateInterest
       tags: [adminInterest]
       x-client: admin
-      summary: 修改兴趣词
+      summary: 修改兴趣词（enabled=false 即停用，写审计日志）
       security:
         - bearerAuth: []
       parameters:
@@ -266,26 +343,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TagResponse' }
-        default:
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: deleteInterest
-      tags: [adminInterest]
-      x-client: admin
-      summary: 停用兴趣词（软删除，写审计日志）
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: publicId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PlainResponse' }
         default:
           $ref: '#/components/responses/Error'
 
@@ -374,6 +431,7 @@ components:
           type: string
         avatarUrl:
           type: string
+          description: 同源相对路径，形如 /api/v1/user/avatar/{publicId}?v={sha256 前 8 位}，不返回外链
         bio:
           type: string
         gender:
@@ -396,9 +454,6 @@ components:
           type: string
           minLength: 1
           maxLength: 20
-        avatarKey:
-          type: string
-          description: MinIO object key，由上传接口返回
         bio:
           type: string
           maxLength: 200
@@ -500,6 +555,21 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/Profile' }
+
+    Avatar:
+      type: object
+      required: [avatarUrl]
+      properties:
+        avatarUrl:
+          type: string
+          description: 同源相对路径，形如 /api/v1/user/avatar/{publicId}?v={sha256 前 8 位}
+
+    AvatarResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Avatar' }
 
     TagResponse:
       allOf:
