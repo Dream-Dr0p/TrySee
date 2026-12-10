@@ -21,6 +21,11 @@ spring:
     locations: classpath:db/migration
     table: flyway_schema_history
     baseline-on-migrate: false
+  # 宿主端口可能被占用（如 Windows 保留端口），统一从 .env 覆盖
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   servlet:
     multipart:
       max-file-size: 2MB
@@ -44,6 +49,23 @@ app:
     dev-code: ${SMS_DEV_CODE:123456}
   review:
     double-approval: true
+  storage:
+    # 浏览器直传需要走宿主机可达地址；生产由 nginx/域名替换
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ROOT_USER:vtminio}
+    secret-key: ${MINIO_ROOT_PASSWORD:change_me_minio_8chars}
+    bucket: ${APP_STORAGE_BUCKET:vt-media}
+  media:
+    # 宿主机 ffmpeg/ffprobe，启动探测，缺失即 fail-fast
+    ffmpeg-path: ${MEDIA_FFMPEG_PATH:E:/ffmpeg/bin/ffmpeg.exe}
+    ffprobe-path: ${MEDIA_FFPROBE_PATH:E:/ffmpeg/bin/ffprobe.exe}
+    temp-dir: ${MEDIA_TEMP_DIR:${java.io.tmpdir}/vt-transcode}
+  video:
+    max-size-bytes: 524288000
+    max-duration: PT5M
+    upload-url-ttl: PT15M
+    play-url-ttl: PT2M
+    cover-url-ttl: PT10M
 
 management:
   endpoints:

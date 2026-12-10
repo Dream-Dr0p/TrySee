@@ -1,5 +1,6 @@
 package com.vt.web.admin;
 
+import com.vt.application.port.AdminAccountLookup;
 import com.vt.application.port.TokenInvalidException;
 import com.vt.application.port.TokenService;
 import com.vt.web.api.AdminAuthApi;
@@ -25,13 +26,15 @@ public class AdminAuthController implements AdminAuthApi {
     private static final Set<String> SEED_ROLES = Set.of("SUPER_ADMIN");
 
     private final TokenService tokenService;
+    private final AdminAccountLookup adminAccountLookup;
     private final String seedUsername;
     private final String seedPassword;
 
-    public AdminAuthController(TokenService tokenService,
+    public AdminAuthController(TokenService tokenService, AdminAccountLookup adminAccountLookup,
                                @Value("${app.admin.username}") String seedUsername,
                                @Value("${app.admin.password}") String seedPassword) {
         this.tokenService = tokenService;
+        this.adminAccountLookup = adminAccountLookup;
         this.seedUsername = seedUsername;
         this.seedPassword = seedPassword;
     }
@@ -42,7 +45,10 @@ public class AdminAuthController implements AdminAuthApi {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(failure(ErrorCode.BAD_CREDENTIALS.code(), "账号或密码错误", "error.auth.badCredentials"));
         }
-        return ResponseEntity.ok(success(issueTokens(1L)));
+        // 口令仍来自配置；仅从 admin_user 取真实 id/publicId，供审核记录外键使用
+        AdminAccountLookup.AdminAccount account = adminAccountLookup.findByUsername(seedUsername)
+                .orElse(new AdminAccountLookup.AdminAccount(1L, "ADM-1"));
+        return ResponseEntity.ok(success(issueTokens(account.id(), account.publicId())));
     }
 
     @Override
@@ -54,16 +60,16 @@ public class AdminAuthController implements AdminAuthApi {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .body(failure(ErrorCode.BAD_CREDENTIALS.code(), "刷新令牌无效", "error.auth.invalidRefreshToken"));
             }
-            return ResponseEntity.ok(success(issueTokens(claims.userId())));
+            return ResponseEntity.ok(success(issueTokens(claims.userId(), claims.publicId())));
         } catch (TokenInvalidException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(failure(ErrorCode.BAD_CREDENTIALS.code(), "刷新令牌无效", "error.auth.invalidRefreshToken"));
         }
     }
 
-    private AuthToken issueTokens(long adminId) {
+    private AuthToken issueTokens(long adminId, String adminPublicId) {
         TokenService.IssuedToken issued = tokenService.issue(
-                TokenService.CLIENT_ADMIN, adminId, "ADM-" + adminId, SEED_ROLES, 1);
+                TokenService.CLIENT_ADMIN, adminId, adminPublicId, SEED_ROLES, 1);
         AuthToken token = new AuthToken();
         token.setAccessToken(issued.accessToken());
         token.setRefreshToken(issued.refreshToken());

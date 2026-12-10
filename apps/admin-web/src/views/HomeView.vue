@@ -32,8 +32,12 @@ function logout() {
       <p class="home-line">
         迭代 1 已开放词表管理：可新增、改名、停用/启用兴趣词，不提供删除。
       </p>
+      <p class="home-line">
+        迭代 2 已开放视频审核：待审队列、预览、通过/拒绝/下架（均写审计日志）。
+      </p>
 
       <ElButton type="primary" @click="router.push('/interests')">进入词表管理</ElButton>
+      <ElButton type="primary" plain @click="router.push('/videos')">进入视频审核</ElButton>
       <ElButton @click="logout">退出登录</ElButton>
     </ElCard>
   </div>

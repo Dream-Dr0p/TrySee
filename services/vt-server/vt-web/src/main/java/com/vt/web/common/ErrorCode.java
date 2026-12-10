@@ -27,6 +27,10 @@ public enum ErrorCode {
     NOTE_LIMIT_REACHED(5003, "附言已达上限（最多 3 条）", "error.chat.noteLimitReached"),
     DUPLICATE_APPROVER(5005, "复核人不能与第一签为同一人", "error.review.duplicateApprover"),
 
+    VIDEO_STATE_INVALID(6001, "当前状态不允许该操作", "error.video.stateInvalid"),
+    VIDEO_UPLOAD_INVALID(6002, "上传参数或对象校验失败", "error.video.uploadInvalid"),
+    VIDEO_TAG_INVALID(6003, "视频标签不可用或数量不合法", "error.video.tagInvalid"),
+
     RATE_LIMITED(5029, "请求过于频繁，请稍后再试", "error.rate.limited"),
     SYSTEM_ERROR(9000, "系统繁忙，请稍后再试", "error.system");
 

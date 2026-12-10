@@ -91,7 +91,8 @@ public class GlobalExceptionHandler {
             return HttpStatus.NOT_FOUND;
         }
         if (errorCode == ErrorCode.PARAM_INVALID || errorCode == ErrorCode.INTEREST_COUNT_INVALID
-                || errorCode == ErrorCode.AVATAR_INVALID || errorCode == ErrorCode.SMS_CODE_INVALID) {
+                || errorCode == ErrorCode.AVATAR_INVALID || errorCode == ErrorCode.SMS_CODE_INVALID
+                || errorCode == ErrorCode.VIDEO_UPLOAD_INVALID || errorCode == ErrorCode.VIDEO_TAG_INVALID) {
             return HttpStatus.BAD_REQUEST;
         }
         if (errorCode == ErrorCode.RATE_LIMITED || errorCode == ErrorCode.SMS_SEND_TOO_FREQUENT) {

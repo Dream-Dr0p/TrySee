@@ -21,6 +21,16 @@ const router = createRouter({
       name: "user-profile-setup",
       component: () => import("../views/ProfileSetupView.vue"),
     },
+    {
+      path: "/upload",
+      name: "user-upload",
+      component: () => import("../views/UploadView.vue"),
+    },
+    {
+      path: "/my-videos",
+      name: "user-my-videos",
+      component: () => import("../views/MyVideosView.vue"),
+    },
   ],
 });
 

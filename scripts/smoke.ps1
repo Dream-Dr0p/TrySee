@@ -1,5 +1,5 @@
-﻿# 迭代 1 冒烟：13 条检查，从基础设施一路验到登录/资料/兴趣/头像/登出
-# 前置：scripts/dev-up.ps1 已跑过；后端已启动（8080）；两端 dev server 可选
+﻿# 迭代 2 冒烟：18 条检查，基础设施 → 登录/资料 → 视频上传/转码/审核/播放
+# 前置：scripts/dev-up.ps1 已跑过；后端已启动（8080）；宿主机 ffmpeg 可用
 # 用法：.\scripts\smoke.ps1 [-ApiBase http://localhost:8080]
 
 param(
@@ -67,8 +67,62 @@ function Get-StatusCode([string]$url, [string]$method = 'GET', $body = $null, [h
     }
 }
 
+# MinIO POST policy 直传：字段在前、file 必须最后追加；返回 HTTP 状态码
+function Send-MinioPost([object]$ticket, [string]$file, [string]$contentType) {
+    $curlArgs = @('-s', '-o', 'NUL', '-w', '%{http_code}')
+    foreach ($prop in $ticket.fields.PSObject.Properties) {
+        $curlArgs += @('-F', ("{0}={1}" -f $prop.Name, $prop.Value))
+    }
+    $curlArgs += @('-F', ("file=@{0};type={1}" -f $file, $contentType))
+    $curlArgs += $ticket.url
+    return ("$(& curl.exe @curlArgs)").Trim()
+}
+
+# 建视频 → 直传 → complete → 轮询到 PENDING_REVIEW；失败返回空
+function New-VideoForReview([hashtable]$headers, [string]$visibility, [string]$tagPublicId, [string]$title) {
+    $createBody = @{
+        title        = $title
+        description  = '迭代 2 自动化冒烟'
+        visibility   = $visibility
+        tagPublicIds = @($tagPublicId)
+    } | ConvertTo-Json
+    $created = Get-StatusCode "$ApiBase/api/v1/user/videos" 'POST' $createBody $headers
+    if ($created.Code -ne 200 -or $created.Body -notmatch '"code":0') {
+        return $null
+    }
+    $id = ($created.Body | ConvertFrom-Json).data.publicId
+
+    $ticketResp = Get-StatusCode "$ApiBase/api/v1/user/videos/$id/upload-url" 'POST' (@{
+            kind = 'VIDEO'; size = $script:testVideoSize; contentType = 'video/mp4'
+        } | ConvertTo-Json) $headers
+    if ($ticketResp.Code -ne 200) {
+        return $null
+    }
+    $ticket = ($ticketResp.Body | ConvertFrom-Json).data
+    if ((Send-MinioPost $ticket $script:testVideoFile 'video/mp4') -notmatch '^2\d\d$') {
+        return $null
+    }
+    $null = Get-StatusCode "$ApiBase/api/v1/user/videos/$id/complete" 'POST' $null $headers
+
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 2
+        $detail = Get-StatusCode "$ApiBase/api/v1/user/videos/$id" 'GET' $null $headers
+        if ($detail.Code -ne 200) {
+            continue
+        }
+        $status = ($detail.Body | ConvertFrom-Json).data.status
+        if ($status -eq 'PENDING_REVIEW') {
+            return $id
+        }
+        if ($status -eq 'TRANSCODE_FAILED' -or $status -eq 'FAILED_PERMANENT') {
+            return $null
+        }
+    }
+    return $null
+}
+
 Write-Host ''
-Write-Host '视探 · 迭代 1 冒烟' -ForegroundColor Cyan
+Write-Host '视探 · 迭代 2 冒烟' -ForegroundColor Cyan
 Write-Host '----------------------------------------'
 
 # 1. 三容器状态
@@ -79,9 +133,9 @@ if ($ps -match 'vt-mysql\|.*healthy' -and $ps -match 'vt-redis\|.*healthy' -and 
     Fail '1 容器健康' '先跑 .\scripts\dev-up.ps1'
 }
 
-# 2. MySQL 可连且有 10 张表（9 业务表 + flyway_schema_history）
+# 2. MySQL 可连且至少有 14 张表（13 业务表 + flyway_schema_history）
 $tableCount = (& docker exec vt-mysql mysql -uvt -pchange_me_vt -N -e "select count(*) from information_schema.tables where table_schema='vt'" 2>$null) | Select-Object -Last 1
-if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 10) {
+if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 14) {
     Pass '2 MySQL 迁移已应用' ("{0} 张表" -f "$tableCount".Trim())
 } else {
     Fail '2 MySQL 迁移' "表数量异常：$tableCount"
@@ -244,6 +298,183 @@ if ($userToken) {
 } else {
     Skip '13 退出登录即时失效' '缺少 user token'
 }
+
+# ══════════ 迭代 2：上传 → 转码 → 审核 → 播放 ══════════
+$ffmpeg = 'E:/ffmpeg/bin/ffmpeg.exe'
+if (-not (Test-Path $ffmpeg)) { $ffmpeg = 'ffmpeg' }
+$script:testVideoFile = Join-Path $env:TEMP ("vt-smoke-{0}.mp4" -f (Get-Date -Format 'HHmmssff'))
+& $ffmpeg -y -f lavfi -i 'testsrc=size=320x240:rate=10' -t 2 -pix_fmt yuv420p $script:testVideoFile 1>$null 2>$null
+$script:testVideoSize = 0
+if (Test-Path $script:testVideoFile) { $script:testVideoSize = (Get-Item $script:testVideoFile).Length }
+
+# 独立的视频作者账号，避免与登录/登出用例互相影响
+$authorPhone = '137' + (Get-Date -Format 'HHmmssff')
+$null = Get-StatusCode "$ApiBase/api/v1/auth/sms-code" 'POST' (@{ phone = $authorPhone; scene = 'LOGIN' } | ConvertTo-Json)
+$authorLogin = Get-StatusCode "$ApiBase/api/v1/auth/login" 'POST' (@{ phone = $authorPhone; code = '123456' } | ConvertTo-Json)
+$authorToken = if ($authorLogin.Code -eq 200 -and $authorLogin.Body -match '"code":0') {
+    ($authorLogin.Body | ConvertFrom-Json).data.accessToken
+} else { $null }
+$authorHeaders = @{ Authorization = "Bearer $authorToken" }
+$tagResp2 = Get-StatusCode "$ApiBase/api/v1/interest-tags" 'GET' $null $authorHeaders
+$authorTags = @()
+if ($tagResp2.Code -eq 200) { $authorTags = @(($tagResp2.Body | ConvertFrom-Json).data) }
+$authorTagId = if ($authorTags.Count -gt 0) { $authorTags[0].publicId } else { $null }
+
+# 14. 创建视频 + 申请上传凭证 + POST 直传 + complete
+$videoA = $null
+$uploadOk = $false
+$statusAfterComplete = ''
+$taskCount = 0
+if ($authorToken -and $authorTagId -and $script:testVideoSize -gt 0) {
+    $createA = Get-StatusCode "$ApiBase/api/v1/user/videos" 'POST' (@{
+            title = '冒烟视频A'; description = '迭代 2 冒烟'; visibility = 'PUBLIC'; tagPublicIds = @($authorTagId)
+        } | ConvertTo-Json) $authorHeaders
+    if ($createA.Code -eq 200 -and $createA.Body -match '"code":0') {
+        $videoA = ($createA.Body | ConvertFrom-Json).data.publicId
+        $ticketA = Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA/upload-url" 'POST' (@{
+                kind = 'VIDEO'; size = $script:testVideoSize; contentType = 'video/mp4'
+            } | ConvertTo-Json) $authorHeaders
+        if ($ticketA.Code -eq 200) {
+            $ticketData = ($ticketA.Body | ConvertFrom-Json).data
+            $uploadStatus = Send-MinioPost $ticketData $script:testVideoFile 'video/mp4'
+            $uploadOk = $uploadStatus -match '^2\d\d$'
+            $completeA = Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA/complete" 'POST' $null $authorHeaders
+            if ($completeA.Code -eq 200) {
+                $statusAfterComplete = ($completeA.Body | ConvertFrom-Json).data.status
+            }
+            $taskCount = (& docker exec vt-mysql mysql -uvt -pchange_me_vt -D vt -N -e "select count(*) from transcode_task t join video v on v.id = t.video_id where v.public_id = '$videoA'" 2>$null) | Select-Object -Last 1
+        }
+    }
+}
+if ($videoA -and $uploadOk -and $statusAfterComplete -eq 'TRANSCODING' -and "$taskCount".Trim() -match '^[1-9]\d*$') {
+    Pass '14 视频上传链路' "publicId $videoA；complete 后 TRANSCODING，转码任务已入库"
+} else {
+    Fail '14 视频上传链路' "videoA=$videoA upload=$uploadOk status=$statusAfterComplete task=$taskCount"
+}
+
+# 15. 轮询转码（≤60s）：PENDING_REVIEW + 时长 2s 左右 + 抽帧封面
+$transcoded = $false
+$durationMs = 0
+$coverUrlA = ''
+if ($videoA) {
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 2
+        $detailA = Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA" 'GET' $null $authorHeaders
+        if ($detailA.Code -ne 200) { continue }
+        $dataA = $detailA.Body | ConvertFrom-Json
+        if ($dataA.data.status -eq 'PENDING_REVIEW') {
+            $transcoded = $true
+            $durationMs = $dataA.data.durationMs
+            $coverUrlA = $dataA.data.coverUrl
+            break
+        }
+        if ($dataA.data.status -eq 'TRANSCODE_FAILED' -or $dataA.data.status -eq 'FAILED_PERMANENT') { break }
+    }
+}
+if ($transcoded -and $durationMs -ge 1500 -and $durationMs -le 3000 -and $coverUrlA) {
+    Pass '15 自动转码' ("PENDING_REVIEW；时长 {0}ms；抽帧封面已生成" -f $durationMs)
+} else {
+    Fail '15 自动转码' "transcoded=$transcoded durationMs=$durationMs cover=$coverUrlA"
+}
+
+# 16. 审核通过 → PUBLISHED；播放 200 且 Range 请求返回 206
+$playOk = $false
+$rangeCode = 0
+$rangeSize = 0
+$approvedStatus = ''
+if ($videoA) {
+    $approveA = Get-StatusCode "$ApiBase/api/v1/admin/videos/$videoA/approve" 'POST' $null @{ Authorization = "Bearer $token" }
+    if ($approveA.Code -eq 200) { $approvedStatus = ($approveA.Body | ConvertFrom-Json).data.status }
+    $playA = Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA/play" 'GET' $null $authorHeaders
+    $playUrlA = if ($playA.Code -eq 200) { ($playA.Body | ConvertFrom-Json).data.playUrl } else { '' }
+    if ($playUrlA) {
+        $rangeRaw = ("$(& curl.exe -s -o NUL -w '%{http_code}|%{size_download}' -H 'Range: bytes=0-1023' $playUrlA)").Trim()
+        $rangeParts = $rangeRaw -split '\|'
+        if ($rangeParts.Count -eq 2) {
+            $rangeCode = [int]$rangeParts[0]
+            $rangeSize = [int]$rangeParts[1]
+        }
+    }
+    $playOk = $approvedStatus -eq 'PUBLISHED' -and $playA.Code -eq 200 -and $rangeCode -eq 206 -and $rangeSize -eq 1024
+}
+if ($playOk) {
+    Pass '16 审核通过并播放' 'PUBLISHED；Range bytes=0-1023 → 206 / 1024B'
+} else {
+    Fail '16 审核通过并播放' "status=$approvedStatus play=$($playA.Code) range=$rangeCode/$rangeSize"
+}
+
+# 17. 私密他人 / 拒绝 / 下架 / 删除 → 播放与详情均 404
+$otherPhone = '136' + (Get-Date -Format 'HHmmssff')
+$null = Get-StatusCode "$ApiBase/api/v1/auth/sms-code" 'POST' (@{ phone = $otherPhone; scene = 'LOGIN' } | ConvertTo-Json)
+$otherLogin = Get-StatusCode "$ApiBase/api/v1/auth/login" 'POST' (@{ phone = $otherPhone; code = '123456' } | ConvertTo-Json)
+$otherToken = if ($otherLogin.Code -eq 200 -and $otherLogin.Body -match '"code":0') {
+    ($otherLogin.Body | ConvertFrom-Json).data.accessToken
+} else { $null }
+$otherHeaders = @{ Authorization = "Bearer $otherToken" }
+
+$privateId = $null
+$privateOtherPlay = 0
+$privateOtherDetail = 0
+$privateAuthorPlay = 0
+if ($authorToken -and $authorTagId) {
+    $privateId = New-VideoForReview $authorHeaders 'PRIVATE' $authorTagId '冒烟私密视频'
+    if ($privateId) {
+        $null = Get-StatusCode "$ApiBase/api/v1/admin/videos/$privateId/approve" 'POST' $null @{ Authorization = "Bearer $token" }
+        if ($otherToken) {
+            $privateOtherPlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$privateId/play" 'GET' $null $otherHeaders).Code
+            $privateOtherDetail = (Get-StatusCode "$ApiBase/api/v1/user/videos/$privateId" 'GET' $null $otherHeaders).Code
+        }
+        $privateAuthorPlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$privateId/play" 'GET' $null $authorHeaders).Code
+    }
+}
+
+$rejectId = $null
+$rejectPlay = 0
+$unauditedPlay = 0
+$invalidRejectCode = 0
+if ($authorToken -and $authorTagId) {
+    $rejectId = New-VideoForReview $authorHeaders 'PUBLIC' $authorTagId '冒烟拒绝视频'
+    if ($rejectId) {
+        $unauditedPlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$rejectId/play" 'GET' $null $authorHeaders).Code
+        $invalidReject = Get-StatusCode "$ApiBase/api/v1/admin/videos/$rejectId/reject" 'POST' (@{ reasonCode = 'WHATEVER' } | ConvertTo-Json) @{ Authorization = "Bearer $token" }
+        if ($invalidReject.Body -match '"code":1001') { $invalidRejectCode = 1001 }
+        $null = Get-StatusCode "$ApiBase/api/v1/admin/videos/$rejectId/reject" 'POST' (@{ reasonCode = 'CONTENT_VIOLATION'; reasonText = '冒烟拒绝' } | ConvertTo-Json) @{ Authorization = "Bearer $token" }
+        $rejectPlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$rejectId/play" 'GET' $null $authorHeaders).Code
+    }
+}
+
+$offlinePlay = 0
+$deletedPlay = 0
+$deletedDetail = 0
+if ($videoA) {
+    $null = Get-StatusCode "$ApiBase/api/v1/admin/videos/$videoA/offline" 'POST' (@{ reasonText = '冒烟下架' } | ConvertTo-Json) @{ Authorization = "Bearer $token" }
+    $offlinePlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA/play" 'GET' $null $authorHeaders).Code
+    $null = Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA" 'DELETE' $null $authorHeaders
+    $deletedPlay = (Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA/play" 'GET' $null $authorHeaders).Code
+    $deletedDetail = (Get-StatusCode "$ApiBase/api/v1/user/videos/$videoA" 'GET' $null $authorHeaders).Code
+}
+
+if ($privateId -and $privateOtherPlay -eq 404 -and $privateOtherDetail -eq 404 -and $privateAuthorPlay -eq 200 `
+        -and $rejectId -and $rejectPlay -eq 404 -and $offlinePlay -eq 404 -and $deletedPlay -eq 404 -and $deletedDetail -eq 404) {
+    Pass '17 私密/拒绝/下架/删除' '私密他人 404、作者 200；拒绝/下架/删除后 404'
+} else {
+    Fail '17 私密/拒绝/下架/删除' ("private={0} otherPlay={1} otherDetail={2} authorPlay={3} rejectPlay={4} offline={5} deleted={6}/{7}" -f `
+            $privateId, $privateOtherPlay, $privateOtherDetail, $privateAuthorPlay, $rejectPlay, $offlinePlay, $deletedPlay, $deletedDetail)
+}
+
+# 18. 状态负数：未审核播放 404；重复 complete 6001；非法 reject 原因 1001
+$dupCompleteCode = 0
+if ($privateId) {
+    $dupComplete = Get-StatusCode "$ApiBase/api/v1/user/videos/$privateId/complete" 'POST' $null $authorHeaders
+    if ($dupComplete.Body -match '"code":6001') { $dupCompleteCode = 6001 }
+}
+if ($unauditedPlay -eq 404 -and $dupCompleteCode -eq 6001 -and $invalidRejectCode -eq 1001) {
+    Pass '18 状态负数' '未审核播放 404；重复 complete 6001；非法拒绝原因 1001'
+} else {
+    Fail '18 状态负数' "unauditedPlay=$unauditedPlay dupComplete=$dupCompleteCode invalidReject=$invalidRejectCode"
+}
+
+Remove-Item $script:testVideoFile -Force -ErrorAction SilentlyContinue
 
 Write-Host '----------------------------------------'
 Write-Host ("通过 {0} · 失败 {1} · 跳过 {2}" -f $pass, $fail, $skip) -ForegroundColor $(if ($fail -eq 0) { 'Green' } else { 'Red' })

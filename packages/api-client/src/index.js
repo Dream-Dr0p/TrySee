@@ -10,10 +10,12 @@ export { default as ApiClient } from "./generated/ApiClient.js";
 export {
   AdminAuthApi,
   AdminInterestApi,
+  AdminVideoApi,
   InterestTagApi,
   UserAuthApi,
   UserProfileApi,
   UserSmsApi,
+  UserVideoApi,
 } from "./generated/index.js";
 
 /** 两端 Token 分开存放，避免用户端与后台在同一浏览器互相覆盖。 */

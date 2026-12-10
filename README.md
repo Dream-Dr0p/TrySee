@@ -2,7 +2,7 @@
 
 视频社交产品的迭代 0 脚手架：后端是可运行的 Spring Boot 单体，前端是用户端 + 管理端两个独立应用，基础设施用 Docker Compose 一键起。
 
-当前状态：**迭代 0 已完成**。只打通工程链路，业务功能从迭代 1 开始。
+当前状态：**迭代 2 已完成**。账号/画像、视频上传、转码、人工审核与播放鉴权已闭环，推荐流留迭代 3。
 
 ## 技术栈
 
@@ -59,12 +59,14 @@ pnpm dev:admin     # http://localhost:5174/admin/login
 ## 验证
 
 ```powershell
-.\scripts\smoke.ps1            # 9 条冒烟：容器 → 迁移 → 鉴权 → 跨端隔离 → 前端
+.\scripts\smoke.ps1            # 18 条冒烟：容器 → 迁移 → 鉴权 → 上传/转码/审核/播放
 .\scripts\openapi-check.ps1    # 契约结构 → 重新生成 → 客户端可编译
 cd services\vt-server; .\mvnw.cmd verify   # 单测 + ArchUnit + Flyway 迁移
 ```
 
 冒烟第 7、8 条是真正的架构验收：**未实现接口返回 404 而不是 401**（证明鉴权链通）、**admin token 打用户端接口必须 403**（证明两端隔离）。
+
+第 14–18 条覆盖迭代 2：MinIO POST policy 直传、ffmpeg 自动转码、管理端审核、Range 播放、私密/拒绝/下架/删除的 404 语义与状态负数。第 14 条起需要宿主机 `ffmpeg/ffprobe`（路径见 `.env` 的 `MEDIA_FFMPEG_PATH` / `MEDIA_FFPROBE_PATH`）。
 
 ## 契约优先流程
 
@@ -98,4 +100,4 @@ docker compose -f docker-compose.yml -f docker-compose.full.yml up -d --build
 
 ## 下一步
 
-迭代 1：用户表与手机号登录、兴趣标签选择、内容上传与转码任务表。详见 [迭代0落地清单](docs/迭代0落地清单.md) 与 [架构规划](docs/架构规划.md)。
+迭代 3：推荐流（召回/过滤/打分、Redis 快照、推荐令牌），详见 [架构规划](docs/架构规划.md)。

@@ -21,6 +21,10 @@ tags:
     description: 用户端可选兴趣词
   - name: adminInterest
     description: 管理端兴趣词表
+  - name: userVideo
+    description: 用户端视频（上传、我的视频、播放鉴权）
+  - name: adminVideo
+    description: 管理端视频审核（队列、详情、通过、拒绝、下架）
 
 paths:
   /api/v1/auth/sms-code:
@@ -365,6 +369,287 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  # ── 用户端视频 ────────────────────────────────────────────
+  /api/v1/user/videos:
+    post:
+      operationId: createVideo
+      tags: [userVideo]
+      x-client: user
+      summary: 创建视频（置 UPLOADING，返回 publicId）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateVideoRequest' }
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listMyVideos
+      tags: [userVideo]
+      x-client: user
+      summary: 我的视频（游标分页，含状态与拒绝原因）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoPageResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/videos/{publicId}/upload-url:
+    post:
+      operationId: createVideoUploadUrl
+      tags: [userVideo]
+      x-client: user
+      summary: 申请上传凭证（MinIO POST policy，15 分钟过期）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadUrlRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadUrlResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/videos/{publicId}/complete:
+    post:
+      operationId: completeVideoUpload
+      tags: [userVideo]
+      x-client: user
+      summary: 上传完成（HEAD 复核后置 TRANSCODING 并建转码任务）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/videos/{publicId}:
+    get:
+      operationId: getMyVideo
+      tags: [userVideo]
+      x-client: user
+      summary: 我的视频详情（仅作者）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoDetailResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMyVideo
+      tags: [userVideo]
+      x-client: user
+      summary: 软删除我的视频
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/videos/{publicId}/play:
+    get:
+      operationId: getMyVideoPlayInfo
+      tags: [userVideo]
+      x-client: user
+      summary: 获取播放地址（不可播统一 404）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayInfoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  # ── 管理端视频审核 ────────────────────────────────────────
+  /api/v1/admin/videos/reviews:
+    get:
+      operationId: listReviewVideos
+      tags: [adminVideo]
+      x-client: admin
+      summary: 待审队列（按提交时间升序）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoPageResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{publicId}:
+    get:
+      operationId: getReviewVideo
+      tags: [adminVideo]
+      x-client: admin
+      summary: 审核详情（附 120 秒预览播放地址）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoDetailResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{publicId}/approve:
+    post:
+      operationId: approveVideo
+      tags: [adminVideo]
+      x-client: admin
+      summary: 审核通过（PUBLIC → PUBLISHED，PRIVATE → APPROVED）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{publicId}/reject:
+    post:
+      operationId: rejectVideo
+      tags: [adminVideo]
+      x-client: admin
+      summary: 审核拒绝（须填原因码）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectVideoRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/videos/{publicId}/offline:
+    post:
+      operationId: offlineVideo
+      tags: [adminVideo]
+      x-client: admin
+      summary: 下架（PUBLISHED / APPROVED → OFFLINE）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfflineVideoRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -612,3 +897,187 @@ components:
           type: string
         hasMore:
           type: boolean
+
+    # ── 视频 ──────────────────────────────────────────────
+    CreateVideoRequest:
+      type: object
+      required: [title, visibility, tagPublicIds]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 500
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
+        tagPublicIds:
+          type: array
+          description: 1–5 个，取自已启用兴趣词
+          minItems: 1
+          maxItems: 5
+          items: { type: string }
+
+    UploadUrlRequest:
+      type: object
+      required: [kind, size, contentType]
+      properties:
+        kind:
+          type: string
+          enum: [VIDEO, COVER]
+        size:
+          type: integer
+          format: int64
+          description: 声明字节数，POST policy 的 content-length-range 上限
+        contentType:
+          type: string
+          description: 仅接受 video/mp4、video/quicktime、video/webm；封面为 image/jpeg、image/png
+
+    RejectVideoRequest:
+      type: object
+      required: [reasonCode]
+      properties:
+        reasonCode:
+          type: string
+          enum: [CONTENT_VIOLATION, PORNOGRAPHY, VIOLENCE, COPYRIGHT, OTHER]
+        reasonText:
+          type: string
+          maxLength: 200
+
+    OfflineVideoRequest:
+      type: object
+      required: [reasonText]
+      properties:
+        reasonText:
+          type: string
+          maxLength: 200
+
+    RejectReason:
+      type: object
+      properties:
+        code:
+          type: string
+        text:
+          type: string
+
+    VideoSummary:
+      type: object
+      required: [publicId, title, status, visibility, createdAt]
+      properties:
+        publicId:
+          type: string
+        title:
+          type: string
+        coverUrl:
+          type: string
+          description: 10 分钟 presigned GET；无封面时为 null
+        status:
+          type: string
+          enum: [UPLOADING, TRANSCODING, PENDING_REVIEW, PUBLISHED, APPROVED, REJECTED,
+                 OFFLINE, TRANSCODE_FAILED, FAILED_PERMANENT, DELETED]
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
+        durationMs:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        rejectReason: { $ref: '#/components/schemas/RejectReason' }
+
+    VideoDetail:
+      allOf:
+        - $ref: '#/components/schemas/VideoSummary'
+        - type: object
+          properties:
+            description:
+              type: string
+            tags:
+              type: array
+              items: { $ref: '#/components/schemas/InterestTag' }
+            playUrl:
+              type: string
+              description: 120 秒 presigned GET；仅作者可播或管理端预览时返回
+            playExpiresAt:
+              type: string
+              format: date-time
+
+    VideoPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/VideoSummary' }
+        nextCursor:
+          type: string
+        hasMore:
+          type: boolean
+
+    UploadUrl:
+      type: object
+      required: [url, fields, objectKey, expiresAt]
+      properties:
+        url:
+          type: string
+        fields:
+          type: object
+          additionalProperties: { type: string }
+          description: POST policy 表单字段，前端原样附在 FormData 上
+        objectKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    PlayInfo:
+      type: object
+      required: [playUrl, expiresAt]
+      properties:
+        playUrl:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+        coverUrl:
+          type: string
+
+    VideoResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/VideoSummary' }
+
+    VideoDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/VideoDetail' }
+
+    VideoPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/VideoPage' }
+
+    UploadUrlResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/UploadUrl' }
+
+    PlayInfoResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/PlayInfo' }

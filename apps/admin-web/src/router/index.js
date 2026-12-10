@@ -16,6 +16,11 @@ const router = createRouter({
       name: "admin-interests",
       component: () => import("../views/InterestTagsView.vue"),
     },
+    {
+      path: "/videos",
+      name: "admin-videos",
+      component: () => import("../views/ReviewVideosView.vue"),
+    },
   ],
 });
 

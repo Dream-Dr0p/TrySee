@@ -4,6 +4,7 @@ import {
   UserAuthApi,
   UserProfileApi,
   UserSmsApi,
+  UserVideoApi,
   createApiClient,
 } from "@vt/api-client";
 
@@ -16,3 +17,4 @@ export const userSmsApi = new UserSmsApi(userClient);
 export const userAuthApi = new UserAuthApi(userClient);
 export const userProfileApi = new UserProfileApi(userClient);
 export const interestTagApi = new InterestTagApi(userClient);
+export const userVideoApi = new UserVideoApi(userClient);
