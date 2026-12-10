@@ -137,6 +137,7 @@ Write-Host ("  Redis     127.0.0.1:{0}   （无持久化，仅缓存）" -f $red
 Write-Host ("  MinIO     http://localhost:{0}   bucket={1}" -f $minioPort, $bucket)
 Write-Host ("  控制台    http://localhost:{0}" -f $consolePort)
 Write-Host ''
-Write-Host '下一步（迭代 0 第 2 步）：' -ForegroundColor Cyan
+Write-Host '下一步（迭代 1）：' -ForegroundColor Cyan
 Write-Host '  cd services/vt-server ; ./mvnw verify'
+Write-Host '  java -jar vt-web/target/vt-web-0.1.0-SNAPSHOT.jar   # 自动从仓库根 .env 读取密钥'
 Write-Host ''

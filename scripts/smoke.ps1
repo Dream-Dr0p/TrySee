@@ -1,4 +1,4 @@
-﻿# 迭代 0 冒烟：9 条检查，从基础设施一路验到双端隔离
+﻿# 迭代 1 冒烟：13 条检查，从基础设施一路验到登录/资料/兴趣/头像/登出
 # 前置：scripts/dev-up.ps1 已跑过；后端已启动（8080）；两端 dev server 可选
 # 用法：.\scripts\smoke.ps1 [-ApiBase http://localhost:8080]
 
@@ -28,15 +28,29 @@ function Skip([string]$label, [string]$detail = '') {
     Write-Host ("  [skip] {0}{1}" -f $label, $(if ($detail) { " · $detail" } else { '' })) -ForegroundColor Yellow
 }
 
-function Get-StatusCode([string]$url, [string]$method = 'GET', [string]$body = $null, [hashtable]$headers = $null) {
+function Get-StatusCode([string]$url, [string]$method = 'GET', $body = $null, [hashtable]$headers = $null) {
     try {
         $params = @{ Uri = $url; Method = $method; UseBasicParsing = $true; TimeoutSec = 10 }
-        if ($body) { $params['ContentType'] = 'application/json'; $params['Body'] = $body }
+        if ($body) {
+            # PowerShell 5.1 默认按 ISO-8859-1 发字符串，中文会变 ?；统一显式 UTF-8
+            $params['ContentType'] = 'application/json; charset=utf-8'
+            if ($body -is [byte[]]) {
+                $params['Body'] = $body
+            } else {
+                $params['Body'] = [System.Text.Encoding]::UTF8.GetBytes([string]$body)
+            }
+        }
         if ($headers) { $params['Headers'] = $headers }
         $response = Invoke-WebRequest @params
         # actuator 返回 application/vnd.spring-boot.actuator+json，PS 5.1 会把它当二进制，Content 变成 byte[]
         $content = $response.Content
-        if ($content -is [byte[]]) { $content = [System.Text.Encoding]::UTF8.GetString($content) }
+        if ($content -is [byte[]]) {
+            $content = [System.Text.Encoding]::UTF8.GetString($content)
+        } elseif ("$($response.Headers['Content-Type'])" -match 'application/json') {
+            # PS 5.1 对无 charset 的 JSON 按 ISO-8859-1 解码，中文昵称会变乱码；这里按 UTF-8 还原
+            $content = [System.Text.Encoding]::UTF8.GetString(
+                [System.Text.Encoding]::GetEncoding(28591).GetBytes($content))
+        }
         return [pscustomobject]@{ Code = [int]$response.StatusCode; Body = $content; Headers = $response.Headers }
     } catch {
         $resp = $_.Exception.Response
@@ -54,7 +68,7 @@ function Get-StatusCode([string]$url, [string]$method = 'GET', [string]$body = $
 }
 
 Write-Host ''
-Write-Host '视探 · 迭代 0 冒烟' -ForegroundColor Cyan
+Write-Host '视探 · 迭代 1 冒烟' -ForegroundColor Cyan
 Write-Host '----------------------------------------'
 
 # 1. 三容器状态
@@ -65,9 +79,9 @@ if ($ps -match 'vt-mysql\|.*healthy' -and $ps -match 'vt-redis\|.*healthy' -and 
     Fail '1 容器健康' '先跑 .\scripts\dev-up.ps1'
 }
 
-# 2. MySQL 可连且有 6 张表（5 业务表 + flyway_schema_history）
+# 2. MySQL 可连且有 10 张表（9 业务表 + flyway_schema_history）
 $tableCount = (& docker exec vt-mysql mysql -uvt -pchange_me_vt -N -e "select count(*) from information_schema.tables where table_schema='vt'" 2>$null) | Select-Object -Last 1
-if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 6) {
+if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 10) {
     Pass '2 MySQL 迁移已应用' ("{0} 张表" -f "$tableCount".Trim())
 } else {
     Fail '2 MySQL 迁移' "表数量异常：$tableCount"
@@ -134,6 +148,101 @@ if ($userWeb.Code -eq 200 -and $adminWeb.Code -eq 200) {
     Skip '9 两端 dev server' '未启动：pnpm dev:user / pnpm dev:admin'
 } else {
     Fail '9 两端 dev server' ("user={0} admin={1}" -f $userWeb.Code, $adminWeb.Code)
+}
+
+# 10. 用户端登录即注册：发码 → 登录
+$phone = '139' + (Get-Date -Format 'HHmmssff')
+$sms = Get-StatusCode "$ApiBase/api/v1/auth/sms-code" 'POST' (@{ phone = $phone; scene = 'LOGIN' } | ConvertTo-Json)
+$userLogin = Get-StatusCode "$ApiBase/api/v1/auth/login" 'POST' (@{ phone = $phone; code = '123456' } | ConvertTo-Json)
+$userToken = $null
+$userProfileCompleted = $null
+if ($sms.Code -eq 200 -and $userLogin.Code -eq 200 -and $userLogin.Body -match '"code":0') {
+    $loginBody = $userLogin.Body | ConvertFrom-Json
+    $userToken = $loginBody.data.accessToken
+    $userProfileCompleted = $loginBody.data.profileCompleted
+    if ($userProfileCompleted -eq $false) {
+        Pass '10 用户端登录即注册' "手机号 $phone，profileCompleted=false"
+    } else {
+        Fail '10 用户端登录即注册' "profileCompleted=$userProfileCompleted"
+    }
+} else {
+    Fail '10 用户端登录即注册' "sms HTTP $($sms.Code)；login HTTP $($userLogin.Code) body=$($userLogin.Body)"
+}
+
+# 11. 资料 + 兴趣 + 头像（头像字节入库、返回同源相对路径）
+if ($userToken) {
+    $userHeaders = @{ Authorization = "Bearer $userToken" }
+    $tagResp = Get-StatusCode "$ApiBase/api/v1/interest-tags" 'GET' $null $userHeaders
+    $tags = @()
+    if ($tagResp.Code -eq 200) { $tags = @(($tagResp.Body | ConvertFrom-Json).data) }
+    if ($tags.Count -lt 3) {
+        Fail '11 资料/兴趣/头像' "可选兴趣词不足：$($tags.Count)"
+    } else {
+        $ids = @($tags[0].publicId, $tags[1].publicId, $tags[2].publicId)
+        $profileBody = @{ nickname = '冒烟用户'; bio = '自动化测试' } | ConvertTo-Json
+        $profile = Get-StatusCode "$ApiBase/api/v1/user/profile" 'PUT' $profileBody $userHeaders
+        $interestsBody = @{ tagPublicIds = $ids } | ConvertTo-Json
+        $interests = Get-StatusCode "$ApiBase/api/v1/user/interests" 'PUT' $interestsBody $userHeaders
+
+        $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+        $avatarFile = Join-Path $env:TEMP ("vt-smoke-{0}.png" -f (Get-Date -Format 'HHmmssff'))
+        [IO.File]::WriteAllBytes($avatarFile, $png)
+        # PowerShell 5.1 的 Invoke-RestMethod 不支持 -Form，multipart 交给 curl.exe
+        $uploadRaw = & curl.exe -s -X PUT -H "Authorization: Bearer $userToken" -F "file=@$avatarFile;type=image/png" "$ApiBase/api/v1/user/avatar"
+        Remove-Item $avatarFile -Force -ErrorAction SilentlyContinue
+        $upload = $null
+        try { $upload = $uploadRaw | ConvertFrom-Json } catch { }
+
+        $profileAfter = Get-StatusCode "$ApiBase/api/v1/user/profile" 'GET' $null $userHeaders
+        $after = if ($profileAfter.Code -eq 200) { $profileAfter.Body | ConvertFrom-Json } else { $null }
+        $avatarUrl = if ($after) { $after.data.avatarUrl } else { $null }
+        $avatarGet = if ($avatarUrl) { Get-StatusCode "$ApiBase$avatarUrl" 'GET' } else { $null }
+
+        $ok = $profile.Code -eq 200 -and $interests.Code -eq 200 -and $upload -and $upload.code -eq 0 `
+            -and $after -and $after.data.profileCompleted -eq $true `
+            -and $after.data.nickname -eq '冒烟用户' `
+            -and $avatarUrl -like '/api/v1/user/avatar/*' `
+            -and $avatarGet -and $avatarGet.Code -eq 200 `
+            -and "$($avatarGet.Headers['Content-Type'])" -match 'image/jpeg'
+        if ($ok) {
+            Pass '11 资料/兴趣/头像' '昵称+3 兴趣+头像入库，avatarUrl 为同源相对路径'
+        } else {
+            Fail '11 资料/兴趣/头像' "profile=$($profile.Code) interests=$($interests.Code) avatar=$($avatarGet.Code)；见服务端日志"
+        }
+    }
+} else {
+    Skip '11 资料/兴趣/头像' '缺少 user token'
+}
+
+# 12. 负数：11 个兴趣 → 1002；user token 打管理端 → 403
+if ($userToken) {
+    $userHeaders = @{ Authorization = "Bearer $userToken" }
+    $tagResp = Get-StatusCode "$ApiBase/api/v1/interest-tags" 'GET' $null $userHeaders
+    $tags = @()
+    if ($tagResp.Code -eq 200) { $tags = @(($tagResp.Body | ConvertFrom-Json).data) }
+    $elevenIds = @($tags | Select-Object -First 11 | ForEach-Object { $_.publicId })
+    $eleven = Get-StatusCode "$ApiBase/api/v1/user/interests" 'PUT' (@{ tagPublicIds = $elevenIds } | ConvertTo-Json) $userHeaders
+    $crossUser = Get-StatusCode "$ApiBase/api/v1/admin/interests" 'GET' $null $userHeaders
+    if ($eleven.Body -match '"code":1002' -and $crossUser.Code -eq 403) {
+        Pass '12 负数用例' '11 个兴趣 1002；user token 打 /admin 403'
+    } else {
+        Fail '12 负数用例' "eleven=$($eleven.Code)/$($eleven.Body)；cross=$($crossUser.Code)"
+    }
+} else {
+    Skip '12 负数用例' '缺少 user token'
+}
+
+# 13. 退出登录后旧 access token 立即失效
+if ($userToken) {
+    $logout = Get-StatusCode "$ApiBase/api/v1/auth/logout" 'POST' $null @{ Authorization = "Bearer $userToken" }
+    $afterLogout = Get-StatusCode "$ApiBase/api/v1/user/profile" 'GET' $null @{ Authorization = "Bearer $userToken" }
+    if ($logout.Code -eq 200 -and $logout.Body -match '"code":0' -and $afterLogout.Code -eq 401) {
+        Pass '13 退出登录即时失效' 'logout 200；旧 token 再请求 401'
+    } else {
+        Fail '13 退出登录即时失效' "logout=$($logout.Code) after=$($afterLogout.Code) body=$($afterLogout.Body)"
+    }
+} else {
+    Skip '13 退出登录即时失效' '缺少 user token'
 }
 
 Write-Host '----------------------------------------'

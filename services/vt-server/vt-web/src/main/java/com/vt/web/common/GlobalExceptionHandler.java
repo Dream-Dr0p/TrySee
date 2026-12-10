@@ -1,6 +1,9 @@
 package com.vt.web.common;
 
+import com.vt.domain.common.DomainError;
+import com.vt.domain.common.DomainException;
 import com.vt.web.security.AuthPrincipal;
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -11,6 +14,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -25,6 +29,26 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleBiz(BizException ex) {
         return ResponseEntity.status(statusOf(ex.errorCode()))
                 .body(Result.fail(ex.errorCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(DomainException.class)
+    public ResponseEntity<Result<Void>> handleDomain(DomainException ex) {
+        ErrorCode code = toErrorCode(ex.error());
+        return ResponseEntity.status(statusOf(code)).body(Result.fail(code, ex.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.badRequest().body(Result.fail(ErrorCode.AVATAR_INVALID));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<Result<Void>> handleConstraintViolation(ConstraintViolationException ex) {
+        String message = ex.getConstraintViolations().stream()
+                .findFirst()
+                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                .orElse("参数不合法");
+        return ResponseEntity.badRequest().body(Result.fail(ErrorCode.PARAM_INVALID, message));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -66,12 +90,21 @@ public class GlobalExceptionHandler {
         if (errorCode == ErrorCode.NOT_FOUND || errorCode == ErrorCode.FEED_SESSION_EXPIRED) {
             return HttpStatus.NOT_FOUND;
         }
-        if (errorCode == ErrorCode.PARAM_INVALID) {
+        if (errorCode == ErrorCode.PARAM_INVALID || errorCode == ErrorCode.INTEREST_COUNT_INVALID
+                || errorCode == ErrorCode.AVATAR_INVALID || errorCode == ErrorCode.SMS_CODE_INVALID) {
             return HttpStatus.BAD_REQUEST;
         }
-        if (errorCode == ErrorCode.RATE_LIMITED) {
+        if (errorCode == ErrorCode.RATE_LIMITED || errorCode == ErrorCode.SMS_SEND_TOO_FREQUENT) {
             return HttpStatus.TOO_MANY_REQUESTS;
         }
         return HttpStatus.CONFLICT;
+    }
+
+    private ErrorCode toErrorCode(DomainError error) {
+        try {
+            return ErrorCode.valueOf(error.name());
+        } catch (IllegalArgumentException ex) {
+            return ErrorCode.SYSTEM_ERROR;
+        }
     }
 }

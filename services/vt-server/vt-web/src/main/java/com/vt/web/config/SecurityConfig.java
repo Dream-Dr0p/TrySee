@@ -1,13 +1,15 @@
 package com.vt.web.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vt.infrastructure.security.JwtCodec;
+import com.vt.application.port.TokenService;
+import com.vt.application.port.TokenVersionReader;
 import com.vt.web.common.ErrorCode;
 import com.vt.web.common.ErrorResponses;
 import com.vt.web.security.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -26,7 +28,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private static final String[] USER_WHITELIST = {
-            "/api/v1/auth/**",
+            "/api/v1/auth/sms-code",
+            "/api/v1/auth/login",
+            "/api/v1/auth/refresh",
             "/actuator/**",
             "/v3/api-docs/**",
             "/swagger-ui/**",
@@ -34,11 +38,14 @@ public class SecurityConfig {
             "/error"
     };
 
-    private final JwtCodec jwtCodec;
+    private final TokenService tokenService;
+    private final TokenVersionReader tokenVersionReader;
     private final ObjectMapper objectMapper;
 
-    public SecurityConfig(JwtCodec jwtCodec, ObjectMapper objectMapper) {
-        this.jwtCodec = jwtCodec;
+    public SecurityConfig(TokenService tokenService, TokenVersionReader tokenVersionReader,
+                          ObjectMapper objectMapper) {
+        this.tokenService = tokenService;
+        this.tokenVersionReader = tokenVersionReader;
         this.objectMapper = objectMapper;
     }
 
@@ -50,7 +57,8 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/admin/auth/login", "/api/v1/admin/auth/refresh").permitAll()
                         .anyRequest().hasAnyRole("REVIEWER", "SUPER_ADMIN"))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtCodec, objectMapper, JwtCodec.CLIENT_ADMIN),
+                .addFilterBefore(new JwtAuthenticationFilter(tokenService, objectMapper,
+                                TokenService.CLIENT_ADMIN, null),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -62,8 +70,10 @@ public class SecurityConfig {
         applyCommon(http);
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(USER_WHITELIST).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/user/avatar/*").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthenticationFilter(jwtCodec, objectMapper, JwtCodec.CLIENT_USER),
+                .addFilterBefore(new JwtAuthenticationFilter(tokenService, objectMapper,
+                                TokenService.CLIENT_USER, tokenVersionReader),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

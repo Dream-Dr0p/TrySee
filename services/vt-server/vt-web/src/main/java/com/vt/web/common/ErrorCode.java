@@ -7,15 +7,20 @@ public enum ErrorCode {
 
     OK(0, "ok", null),
     PARAM_INVALID(1001, "参数不合法", "error.param.invalid"),
+    INTEREST_COUNT_INVALID(1002, "兴趣需选择 1–10 个", "error.interest.countInvalid"),
+    AVATAR_INVALID(1003, "头像仅支持 JPEG/PNG 且不超过 2MB", "error.avatar.invalid"),
 
     UNAUTHORIZED(2001, "未登录或凭证已失效", "error.auth.unauthorized"),
     BAD_CREDENTIALS(2002, "账号或密码错误", "error.auth.badCredentials"),
     TOKEN_EXPIRED(2003, "登录已过期，请重新登录", "error.auth.expired"),
+    SMS_CODE_INVALID(2004, "验证码错误或已过期", "error.auth.smsCodeInvalid"),
+    SMS_SEND_TOO_FREQUENT(2005, "验证码发送过于频繁", "error.auth.smsTooFrequent"),
 
     CLIENT_TYPE_MISMATCH(3001, "令牌与接口所属端不匹配", "error.auth.clientTypeMismatch"),
     FORBIDDEN(3002, "无权访问该资源", "error.auth.forbidden"),
 
     NOT_FOUND(4001, "资源不存在", "error.resource.notFound"),
+    INTEREST_TAG_UNAVAILABLE(4002, "存在不可用的兴趣标签", "error.interest.unavailable"),
     FEED_SESSION_EXPIRED(4100, "推荐会话已过期，请刷新", "error.feed.sessionExpired"),
 
     STATE_CONFLICT(5001, "当前状态不允许该操作", "error.state.conflict"),

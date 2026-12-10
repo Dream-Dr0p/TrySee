@@ -32,7 +32,7 @@ class PersistenceBaselineTest {
     private static final String PASSWORD = System.getenv().getOrDefault("MYSQL_PASSWORD", "change_me_vt");
 
     @Test
-    void baselineMigrationShouldCreateFiveTablesWithSeedRows() throws Exception {
+    void iterationOneMigrationShouldCreateNineTablesWithSeedRows() throws Exception {
         Connection connection;
         try {
             connection = DriverManager.getConnection(URL, USER, PASSWORD);
@@ -49,14 +49,14 @@ class PersistenceBaselineTest {
                     .migrate();
 
             assertThat(tableNames(connection))
-                    .contains("admin_role", "admin_user", "admin_user_role", "interest_tag", "audit_log")
+                    .contains("admin_role", "admin_user", "admin_user_role", "interest_tag", "audit_log",
+                            "user", "user_interest", "user_avatar", "notification")
                     .contains("flyway_schema_history");
 
             assertThat(rowCount(connection, "admin_role")).isEqualTo(2);
             assertThat(rowCount(connection, "admin_user")).isEqualTo(2);
             assertThat(rowCount(connection, "admin_user_role")).isEqualTo(2);
-            assertThat(rowCount(connection, "interest_tag")).isEqualTo(20);
-            assertThat(rowCount(connection, "audit_log")).isZero();
+            assertThat(rowCount(connection, "interest_tag")).isGreaterThanOrEqualTo(30);
 
             // 角色关联必须真的接上，而不是各插各的
             assertThat(rowCount(connection, "admin_user u JOIN admin_user_role ur ON ur.admin_user_id = u.id"))

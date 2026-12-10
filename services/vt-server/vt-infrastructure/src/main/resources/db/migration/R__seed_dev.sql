@@ -51,5 +51,15 @@ VALUES ('01JTAG00000000000000000001', 'travel', '旅行', 'Travel', 10, 1),
        ('01JTAG00000000000000000017', 'theater', '戏剧', 'Theater', 170, 1),
        ('01JTAG00000000000000000018', 'cycling', '骑行', 'Cycling', 180, 1),
        ('01JTAG00000000000000000019', 'citywalk', '城市漫步', 'City Walk', 190, 1),
-       ('01JTAG00000000000000000020', 'cooking', '烹饪', 'Cooking', 200, 1)
+       ('01JTAG00000000000000000020', 'cooking', '烹饪', 'Cooking', 200, 1),
+       ('01JTAG00000000000000000021', 'boardgame', '桌游', 'Board Game', 210, 1),
+       ('01JTAG00000000000000000022', 'yoga', '瑜伽', 'Yoga', 220, 1),
+       ('01JTAG00000000000000000023', 'wine', '品酒', 'Wine', 230, 1),
+       ('01JTAG00000000000000000024', 'baking', '烘焙', 'Baking', 240, 1),
+       ('01JTAG00000000000000000025', 'surfing', '冲浪', 'Surfing', 250, 1),
+       ('01JTAG00000000000000000026', 'museum', '博物馆', 'Museum', 260, 1),
+       ('01JTAG00000000000000000027', 'concert', '演唱会', 'Concert', 270, 1),
+       ('01JTAG00000000000000000028', 'volunteer', '公益', 'Volunteer', 280, 1),
+       ('01JTAG00000000000000000029', 'gardening', '园艺', 'Gardening', 290, 1),
+       ('01JTAG00000000000000000030', 'writing', '写作', 'Writing', 300, 1)
 ON DUPLICATE KEY UPDATE name_zh = VALUES(name_zh), name_en = VALUES(name_en), sort = VALUES(sort);

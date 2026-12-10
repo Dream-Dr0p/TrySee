@@ -1,6 +1,10 @@
 package com.vt.infrastructure.security;
 
+import com.vt.application.port.TokenInvalidException;
+import com.vt.application.port.TokenService;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,14 +21,9 @@ import java.util.UUID;
 
 /**
  * JWT 签发与解析。两端使用同一密钥，靠 audience 区分 user / admin。
- *
- * <p>迭代 0 只做签发与解析，校验链（Filter）在第 4 步接入。</p>
  */
 @Component
-public class JwtCodec {
-
-    public static final String CLIENT_USER = "user";
-    public static final String CLIENT_ADMIN = "admin";
+public class JwtCodec implements TokenService {
 
     private static final String CLAIM_TYPE = "typ";
     private static final String CLAIM_PUBLIC_ID = "pid";
@@ -46,43 +45,37 @@ public class JwtCodec {
         this.refreshTtl = refreshTtl;
     }
 
-    public String issueAccess(String clientType, String publicId, long id, Set<String> roles, int tokenVersion) {
-        return issue(clientType, publicId, id, roles, tokenVersion, TYPE_ACCESS, accessTtl);
+    @Override
+    public IssuedToken issue(String clientType, long userId, String publicId, Set<String> roles, int tokenVersion) {
+        return new IssuedToken(
+                issue(clientType, publicId, userId, roles, tokenVersion, TYPE_ACCESS, accessTtl),
+                issue(clientType, publicId, userId, roles, tokenVersion, TYPE_REFRESH, refreshTtl),
+                accessTtl.toSeconds());
     }
 
-    public String issueRefresh(String clientType, String publicId, long id, Set<String> roles, int tokenVersion) {
-        return issue(clientType, publicId, id, roles, tokenVersion, TYPE_REFRESH, refreshTtl);
-    }
-
-    public long accessTtlSeconds() {
-        return accessTtl.toSeconds();
-    }
-
-    /**
-     * 解析并校验签名；失败抛 {@link io.jsonwebtoken.JwtException}，由调用方翻译成错误码。
-     */
+    @Override
     public Claims parse(String token) {
-        return Jwts.parser()
-                .verifyWith(key)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        try {
+            io.jsonwebtoken.Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            return new Claims(
+                    Long.parseLong(claims.getSubject()),
+                    claims.get(CLAIM_PUBLIC_ID, String.class),
+                    claims.getAudience().stream().findFirst().orElse(""),
+                    roles(claims),
+                    tokenVersion(claims),
+                    TYPE_REFRESH.equals(claims.get(CLAIM_TYPE, String.class)));
+        } catch (ExpiredJwtException ex) {
+            throw new TokenInvalidException(true, ex);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new TokenInvalidException(false, ex);
+        }
     }
 
-    public boolean isRefreshToken(Claims claims) {
-        return TYPE_REFRESH.equals(claims.get(CLAIM_TYPE, String.class));
-    }
-
-    public String clientType(Claims claims) {
-        return claims.getAudience().stream().findFirst().orElse("");
-    }
-
-    public String publicId(Claims claims) {
-        return claims.get(CLAIM_PUBLIC_ID, String.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    public Set<String> roles(Claims claims) {
+    private Set<String> roles(io.jsonwebtoken.Claims claims) {
         Object raw = claims.get(CLAIM_ROLES);
         if (raw instanceof List<?> list) {
             return Set.copyOf(list.stream().map(String::valueOf).toList());
@@ -90,7 +83,7 @@ public class JwtCodec {
         return Set.of();
     }
 
-    public int tokenVersion(Claims claims) {
+    private int tokenVersion(io.jsonwebtoken.Claims claims) {
         Integer value = claims.get(CLAIM_TOKEN_VERSION, Integer.class);
         return value == null ? 0 : value;
     }

@@ -17,6 +17,8 @@ tags:
     description: 管理端认证（独立账号密码）
   - name: userProfile
     description: 我的资料与兴趣
+  - name: interestTag
+    description: 用户端可选兴趣词
   - name: adminInterest
     description: 管理端兴趣词表
 
@@ -272,6 +274,23 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/v1/interest-tags:
+    get:
+      operationId: listEnabledInterestTags
+      tags: [interestTag]
+      x-client: user
+      summary: 可选兴趣词列表（仅返回启用项）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagListResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/interests:
     get:
       operationId: listInterests
@@ -416,10 +435,9 @@ components:
         expiresIn:
           type: integer
           description: access token 有效期（秒）
-        profileStatus:
-          type: string
-          enum: [INCOMPLETE, COMPLETE]
-          description: 仅用户端返回
+        profileCompleted:
+          type: boolean
+          description: 仅用户端返回，昵称非空且至少选了 1 个兴趣
 
     # ── 资料与兴趣 ────────────────────────────────────────
     Profile:
@@ -434,21 +452,15 @@ components:
           description: 同源相对路径，形如 /api/v1/user/avatar/{publicId}?v={sha256 前 8 位}，不返回外链
         bio:
           type: string
-        gender:
-          type: string
-          enum: [MALE, FEMALE, UNKNOWN]
-        birthYear:
-          type: integer
-        profileStatus:
-          type: string
-          enum: [INCOMPLETE, COMPLETE]
+        profileCompleted:
+          type: boolean
         interests:
           type: array
           items: { $ref: '#/components/schemas/InterestTag' }
 
     UpdateProfileRequest:
       type: object
-      required: [nickname, gender, birthYear]
+      required: [nickname]
       properties:
         nickname:
           type: string
@@ -457,17 +469,10 @@ components:
         bio:
           type: string
           maxLength: 200
-        gender:
-          type: string
-          enum: [MALE, FEMALE, UNKNOWN]
-        birthYear:
-          type: integer
-          minimum: 1900
-          maximum: 2013
 
     InterestTag:
       type: object
-      required: [publicId, code, name]
+      required: [publicId, code, name, nameEn, enabled]
       properties:
         publicId:
           type: string
@@ -475,16 +480,19 @@ components:
           type: string
         name:
           type: string
+          description: 中文名
+        nameEn:
+          type: string
         enabled:
           type: boolean
 
     UpdateInterestsRequest:
       type: object
-      required: [tagCodes]
+      required: [tagPublicIds]
       properties:
-        tagCodes:
+        tagPublicIds:
           type: array
-          maxItems: 10
+          description: 1–10 个；数量校验由应用层返回 1002
           items: { type: string }
 
     CreateInterestRequest:

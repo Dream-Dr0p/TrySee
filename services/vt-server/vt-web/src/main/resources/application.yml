@@ -3,6 +3,9 @@ server:
   shutdown: graceful
 
 spring:
+  # 本地开发从仓库根 .env 读取密钥（CI/生产用真实环境变量，import 为 optional）
+  config:
+    import: optional:file:.env[.properties],optional:file:../../.env[.properties]
   application:
     name: vt-server
   # 变量名与 .env / docker-compose 对齐，本地无需额外配置
@@ -18,6 +21,10 @@ spring:
     locations: classpath:db/migration
     table: flyway_schema_history
     baseline-on-migrate: false
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
 
 app:
   jwt:
@@ -25,10 +32,16 @@ app:
     secret: ${JWT_SECRET:dev-only-secret-please-change-32bytes}
     access-ttl: PT2H
     refresh-ttl: P14D
+  crypto:
+    # 必须由环境变量注入（32 字节 base64），缺失或长度不符启动即失败
+    phone-hmac-key: ${PHONE_HMAC_KEY}
+    phone-aes-key: ${PHONE_AES_KEY}
   admin:
-    # 临时内存账号，第 5 步迁移到 admin_user 表（BCrypt）
+    # 临时内存账号，后续迭代迁移到 admin_user 表（BCrypt）
     username: ${ADMIN_SEED_USERNAME:superadmin}
     password: ${ADMIN_SEED_PASSWORD:admin123}
+  sms:
+    dev-code: ${SMS_DEV_CODE:123456}
   review:
     double-approval: true
 

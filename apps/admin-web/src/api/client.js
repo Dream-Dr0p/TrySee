@@ -1,4 +1,4 @@
-import { AdminAuthApi, TOKEN_KEYS, createApiClient } from "@vt/api-client";
+import { AdminAuthApi, AdminInterestApi, TOKEN_KEYS, createApiClient } from "@vt/api-client";
 
 /**
  * 管理端 HTTP 出口。basePath 留空，靠 Vite 代理（开发）或 nginx（生产）转发到 /api。
@@ -7,3 +7,4 @@ import { AdminAuthApi, TOKEN_KEYS, createApiClient } from "@vt/api-client";
 export const adminClient = createApiClient(() => localStorage.getItem(TOKEN_KEYS.admin));
 
 export const adminAuthApi = new AdminAuthApi(adminClient);
+export const adminInterestApi = new AdminInterestApi(adminClient);

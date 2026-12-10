@@ -1,6 +1,6 @@
 package com.vt.web.user;
 
-import com.vt.infrastructure.sms.DevSmsCodeStore;
+import com.vt.application.user.SmsCodeService;
 import com.vt.web.api.UserSmsApi;
 import com.vt.web.common.ErrorCode;
 import com.vt.web.common.TraceIdFilter;
@@ -10,20 +10,20 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 用户端短信验证码。迭代 0 已打通「前端 → 代理 → 控制器 → Redis」全链路。
+ * 用户端短信验证码。频控与存储由 application 层编排。
  */
 @RestController
 public class UserSmsController implements UserSmsApi {
 
-    private final DevSmsCodeStore smsCodeStore;
+    private final SmsCodeService smsCodeService;
 
-    public UserSmsController(DevSmsCodeStore smsCodeStore) {
-        this.smsCodeStore = smsCodeStore;
+    public UserSmsController(SmsCodeService smsCodeService) {
+        this.smsCodeService = smsCodeService;
     }
 
     @Override
     public ResponseEntity<PlainResponse> sendSmsCode(SmsCodeRequest request) {
-        smsCodeStore.issue(request.getPhone());
+        smsCodeService.send(request.getPhone());
 
         PlainResponse response = new PlainResponse();
         response.setCode(ErrorCode.OK.code());

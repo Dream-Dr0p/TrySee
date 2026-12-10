@@ -11,6 +11,11 @@ const router = createRouter({
       meta: { public: true },
     },
     { path: "/", name: "admin-home", component: () => import("../views/HomeView.vue") },
+    {
+      path: "/interests",
+      name: "admin-interests",
+      component: () => import("../views/InterestTagsView.vue"),
+    },
   ],
 });
 

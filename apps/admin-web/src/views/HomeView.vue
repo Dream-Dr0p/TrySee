@@ -30,10 +30,10 @@ function logout() {
 
       <p class="home-line">当前 accessToken：{{ maskedToken }}</p>
       <p class="home-line">
-        迭代 0 只验证「登录 → 存 Token → 携带 Token 调受保护接口」这条链路，
-        审核台与词表管理从迭代 1 开始。
+        迭代 1 已开放词表管理：可新增、改名、停用/启用兴趣词，不提供删除。
       </p>
 
+      <ElButton type="primary" @click="router.push('/interests')">进入词表管理</ElButton>
       <ElButton @click="logout">退出登录</ElButton>
     </ElCard>
   </div>

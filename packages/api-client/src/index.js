@@ -10,6 +10,7 @@ export { default as ApiClient } from "./generated/ApiClient.js";
 export {
   AdminAuthApi,
   AdminInterestApi,
+  InterestTagApi,
   UserAuthApi,
   UserProfileApi,
   UserSmsApi,

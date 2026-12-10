@@ -10,10 +10,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 /**
  * 分层与隔离红线。任何一条变红都说明有人把依赖方向写反了。
- *
- * <p>注意：`com.vt.web` → `com.vt.infrastructure.security/sms` 目前是允许的
- * （JwtCodec、DevSmsCodeStore 直接在 web 中使用），迭代 1 把它们收敛到
- * application 端口后再加「web 不得依赖 infrastructure」这条。</p>
  */
 @AnalyzeClasses(packages = "com.vt", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
@@ -64,4 +60,11 @@ class ArchitectureTest {
                     .and().haveName("id")
                     .should().haveRawType(Long.class)
                     .because("对外只允许 publicId，Long id 会泄漏自增主键");
+
+    /** 7. web 不得依赖 infrastructure：JWT / 短信 / 持久化实现都必须经 application 端口。 */
+    @ArchTest
+    static final ArchRule web_must_not_depend_on_infrastructure =
+            noClasses().that().resideInAPackage("com.vt.web..")
+                    .should().dependOnClassesThat().resideInAPackage("com.vt.infrastructure..")
+                    .because("端口化之后，web 只能依赖 application 契约");
 }
