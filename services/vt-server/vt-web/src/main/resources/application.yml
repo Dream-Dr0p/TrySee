@@ -66,6 +66,26 @@ app:
     upload-url-ttl: PT15M
     play-url-ttl: PT2M
     cover-url-ttl: PT10M
+  # 推荐流：快照 TTL 30 分钟，90 条/会话；权重全部配置化，调参不改代码
+  feed:
+    snapshot-ttl: PT30M
+    snapshot-size: 90
+    page-size-default: 10
+    exploration-ratio: 0.2
+    cold-start-ratio: 0.4
+    cold-start-requests: 3
+    exposure-dedup-hours: 24
+    author-daily-cap: 2
+    weight:
+      tag-affinity: 0.40
+      quality: 0.25
+      freshness: 0.15
+      diversity: 0.10
+      random: 0.10
+  recommend:
+    token-ttl: PT10M
+    # 未显式注入时回落到 JWT 密钥，保证本地开箱即用；生产必须单独配置
+    token-secret: ${RECOMMEND_TOKEN_SECRET:${JWT_SECRET:dev-only-secret-please-change-32bytes}}
 
 management:
   endpoints:

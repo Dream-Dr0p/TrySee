@@ -31,6 +31,9 @@ public enum ErrorCode {
     VIDEO_UPLOAD_INVALID(6002, "上传参数或对象校验失败", "error.video.uploadInvalid"),
     VIDEO_TAG_INVALID(6003, "视频标签不可用或数量不合法", "error.video.tagInvalid"),
 
+    RECOMMEND_TOKEN_INVALID(7001, "推荐令牌无效或已过期", "error.recommend.tokenInvalid"),
+    COMMENT_INVALID(7002, "评论内容或父评论不合法", "error.comment.invalid"),
+
     RATE_LIMITED(5029, "请求过于频繁，请稍后再试", "error.rate.limited"),
     SYSTEM_ERROR(9000, "系统繁忙，请稍后再试", "error.system");
 

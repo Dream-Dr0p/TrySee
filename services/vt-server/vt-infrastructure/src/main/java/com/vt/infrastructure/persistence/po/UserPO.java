@@ -22,6 +22,7 @@ public class UserPO {
     private Integer status;
     private Integer tokenVersion;
     private LocalDateTime deletedAt;
+    private LocalDateTime createdAt;
 
     public Long getId() {
         return id;
@@ -93,5 +94,13 @@ public class UserPO {
 
     public void setDeletedAt(LocalDateTime deletedAt) {
         this.deletedAt = deletedAt;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

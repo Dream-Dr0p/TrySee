@@ -24,6 +24,7 @@ public class VideoPO {
     private Long sizeBytes;
     private String rejectReasonCode;
     private String rejectReasonText;
+    private LocalDateTime publishedAt;
     private LocalDateTime deletedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -140,11 +141,17 @@ public class VideoPO {
         this.rejectReasonText = rejectReasonText;
     }
 
-    public LocalDateTime getDeletedAt() {
-        return deletedAt;
+    public LocalDateTime getPublishedAt() {
+        return publishedAt;
     }
 
-    public void setDeletedAt(LocalDateTime deletedAt) {
+    public void setPublishedAt(LocalDateTime publishedAt) {
+        this.publishedAt = publishedAt;
+    }
+
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }    public void setDeletedAt(LocalDateTime deletedAt) {
         this.deletedAt = deletedAt;
     }
 

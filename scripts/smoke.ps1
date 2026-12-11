@@ -1,4 +1,4 @@
-﻿# 迭代 2 冒烟：18 条检查，基础设施 → 登录/资料 → 视频上传/转码/审核/播放
+﻿# 迭代 3 冒烟：24 条检查，基础设施 → 登录/资料 → 上传/审核/播放 → 推荐流/互动/令牌
 # 前置：scripts/dev-up.ps1 已跑过；后端已启动（8080）；宿主机 ffmpeg 可用
 # 用法：.\scripts\smoke.ps1 [-ApiBase http://localhost:8080]
 
@@ -122,7 +122,7 @@ function New-VideoForReview([hashtable]$headers, [string]$visibility, [string]$t
 }
 
 Write-Host ''
-Write-Host '视探 · 迭代 2 冒烟' -ForegroundColor Cyan
+Write-Host '视探 · 迭代 3 冒烟' -ForegroundColor Cyan
 Write-Host '----------------------------------------'
 
 # 1. 三容器状态
@@ -133,9 +133,9 @@ if ($ps -match 'vt-mysql\|.*healthy' -and $ps -match 'vt-redis\|.*healthy' -and 
     Fail '1 容器健康' '先跑 .\scripts\dev-up.ps1'
 }
 
-# 2. MySQL 可连且至少有 14 张表（13 业务表 + flyway_schema_history）
+# 2. MySQL 可连且至少有 18 张表（17 业务表 + flyway_schema_history）
 $tableCount = (& docker exec vt-mysql mysql -uvt -pchange_me_vt -N -e "select count(*) from information_schema.tables where table_schema='vt'" 2>$null) | Select-Object -Last 1
-if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 14) {
+if ("$tableCount".Trim() -match '^\d+$' -and [int]"$tableCount".Trim() -ge 18) {
     Pass '2 MySQL 迁移已应用' ("{0} 张表" -f "$tableCount".Trim())
 } else {
     Fail '2 MySQL 迁移' "表数量异常：$tableCount"
@@ -472,6 +472,215 @@ if ($unauditedPlay -eq 404 -and $dupCompleteCode -eq 6001 -and $invalidRejectCod
     Pass '18 状态负数' '未审核播放 404；重复 complete 6001；非法拒绝原因 1001'
 } else {
     Fail '18 状态负数' "unauditedPlay=$unauditedPlay dupComplete=$dupCompleteCode invalidReject=$invalidRejectCode"
+}
+
+# ══════════ 迭代 3：推荐流 → 互动 → 推荐令牌 ══════════
+
+function New-PublishedVideo([hashtable]$headers, [string]$tagPublicId, [string]$title) {
+    $id = New-VideoForReview $headers 'PUBLIC' $tagPublicId $title
+    if (-not $id) { return $null }
+    $approve = Get-StatusCode "$ApiBase/api/v1/admin/videos/$id/approve" 'POST' $null @{ Authorization = "Bearer $token" }
+    if ($approve.Code -eq 200 -and $approve.Body -match '"status":"PUBLISHED"') { return $id }
+    return $null
+}
+
+# 推荐流需要「他人已发布」的公开视频，至少 2 条才能覆盖翻页与曝光去重
+$videoB = $null
+$videoC = $null
+if ($authorToken -and $authorTagId) {
+    $videoB = New-PublishedVideo $authorHeaders $authorTagId '冒烟推荐视频B'
+    $videoC = New-PublishedVideo $authorHeaders $authorTagId '冒烟推荐视频C'
+}
+
+# 观看者与作者必须是不同账号，否则推荐流会因「排除自己」为空
+$viewerPhone = '135' + (Get-Date -Format 'HHmmssff')
+$null = Get-StatusCode "$ApiBase/api/v1/auth/sms-code" 'POST' (@{ phone = $viewerPhone; scene = 'LOGIN' } | ConvertTo-Json)
+$viewerLogin = Get-StatusCode "$ApiBase/api/v1/auth/login" 'POST' (@{ phone = $viewerPhone; code = '123456' } | ConvertTo-Json)
+$viewerToken = if ($viewerLogin.Code -eq 200 -and $viewerLogin.Body -match '"code":0') {
+    ($viewerLogin.Body | ConvertFrom-Json).data.accessToken
+} else { $null }
+$viewerHeaders = @{ Authorization = "Bearer $viewerToken" }
+$viewerPublicId = ''
+if ($viewerToken) {
+    $viewerProfile = Get-StatusCode "$ApiBase/api/v1/user/profile" 'GET' $null $viewerHeaders
+    if ($viewerProfile.Code -eq 200) { $viewerPublicId = ($viewerProfile.Body | ConvertFrom-Json).data.publicId }
+}
+
+# 19. 推荐流契约：字段齐全、令牌不透明、未登录 401
+$feedBody = $null
+$card = $null
+$feedOk = $false
+if ($videoB -and $videoC -and $viewerToken) {
+    $feedResp = Get-StatusCode "$ApiBase/api/v1/user/feed?limit=1" 'GET' $null $viewerHeaders
+    if ($feedResp.Code -eq 200 -and $feedResp.Body -match '"code":0') {
+        $feedBody = $feedResp.Body | ConvertFrom-Json
+        $card = @($feedBody.data.items)[0]
+    }
+    $anonFeed = Get-StatusCode "$ApiBase/api/v1/user/feed"
+    $tokenOpaque = $card -and $card.recommendToken `
+        -and $card.recommendToken -notmatch [regex]::Escape($card.author.publicId) `
+        -and ($viewerPublicId -eq '' -or $card.recommendToken -notmatch [regex]::Escape($viewerPublicId))
+    $feedOk = $card -and $card.videoPublicId -and $card.playUrl -and $card.coverUrl -and $card.reasonKey `
+        -and (@('NONE', 'LOW', 'MEDIUM', 'HIGH') -contains $card.likeLevel) `
+        -and ($null -ne $card.commentCount) -and $tokenOpaque -and $anonFeed.Code -eq 401
+}
+if ($feedOk) {
+    Pass '19 推荐流契约' ("首条 {0}；reason={1}；令牌不含明文标识；匿名 401" -f $card.videoPublicId, $card.reasonKey)
+} else {
+    Fail '19 推荐流契约' ("card={0} anon={1}；需要已发布视频 B/C（$videoB / $videoC）" -f $card.videoPublicId, $anonFeed.Code)
+}
+
+# 20. HMAC 游标翻页不重复、同会话；快照被删后返回 410 + 4100
+$cursor = if ($feedBody) { $feedBody.data.nextCursor } else { $null }
+$sessionId = if ($feedBody) { $feedBody.data.sessionId } else { $null }
+$page1Ids = if ($feedBody) { @($feedBody.data.items | ForEach-Object { $_.videoPublicId }) } else { @() }
+$page2Ids = @()
+$sameSession = $false
+$expiredCode = 0
+$expiredHttp = 0
+if ($cursor) {
+    $page2 = Get-StatusCode ("$ApiBase/api/v1/user/feed?limit=1&cursor=" + [uri]::EscapeDataString($cursor)) 'GET' $null $viewerHeaders
+    if ($page2.Code -eq 200) {
+        $page2Body = $page2.Body | ConvertFrom-Json
+        $page2Ids = @($page2Body.data.items | ForEach-Object { $_.videoPublicId })
+        $sameSession = $page2Body.data.sessionId -eq $sessionId
+    }
+    # 模拟 Redis 重启/过期：删掉全部快照，再用旧游标必须拿到 410 + 4100（不能是 1001/401）
+    $feedKeys = ((& docker exec vt-redis redis-cli --scan --pattern 'feed:*' 2>$null) -join ' ').Trim()
+    if ($feedKeys) { $null = & docker exec vt-redis redis-cli del ($feedKeys -split '\s+') 1>$null }
+    $expired = Get-StatusCode ("$ApiBase/api/v1/user/feed?limit=1&cursor=" + [uri]::EscapeDataString($cursor)) 'GET' $null $viewerHeaders
+    $expiredHttp = $expired.Code
+    if ($expired.Body -match '"code":4100') { $expiredCode = 4100 }
+}
+$overlapPage = @($page1Ids | Where-Object { $page2Ids -contains $_ })
+if ($cursor -and $page2Ids.Count -gt 0 -and $overlapPage.Count -eq 0 -and $sameSession `
+        -and $expiredHttp -eq 410 -and $expiredCode -eq 4100) {
+    Pass '20 游标翻页与快照过期' '两页无重复、同 sessionId；删快照后 410 + 4100'
+} else {
+    Fail '20 游标翻页与快照过期' "cursor=$([bool]$cursor) page2=$($page2Ids.Count) overlap=$($overlapPage.Count) sameSession=$sameSession expired=$expiredHttp/$expiredCode"
+}
+
+# 21. 曝光去重：同一天新建会话不再返回 24 小时内已曝光视频
+$againIds = @()
+if ($viewerToken) {
+    $again = Get-StatusCode "$ApiBase/api/v1/user/feed?limit=10" 'GET' $null $viewerHeaders
+    if ($again.Code -eq 200) {
+        $againIds = @(($again.Body | ConvertFrom-Json).data.items | ForEach-Object { $_.videoPublicId })
+    }
+}
+$exposedIds = @($page1Ids) + @($page2Ids)
+$overlapExposed = @($exposedIds | Where-Object { $againIds -contains $_ })
+if ($overlapExposed.Count -eq 0) {
+    Pass '21 曝光去重' ("新会话返回 {0} 条，与已曝光 {1} 条无交集" -f $againIds.Count, $exposedIds.Count)
+} else {
+    Fail '21 曝光去重' ("重复曝光：{0}" -f ($overlapExposed -join ','))
+}
+
+# 22. 点赞幂等：连续两次 like 只落一条，取消后计数归零
+$like1 = $null
+$like2 = $null
+$unlike = $null
+$likeRowsAfterTwo = -1
+$likeRowsAfterUnlike = -1
+if ($card -and $viewerToken) {
+    $like1 = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/like" 'POST' $null $viewerHeaders
+    $like2 = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/like" 'POST' $null $viewerHeaders
+    $likeRowsAfterTwo = ((& docker exec vt-mysql mysql -uvt -pchange_me_vt -D vt -N -e "select count(*) from video_like l join video v on v.id = l.video_id where v.public_id = '$($card.videoPublicId)'" 2>$null) | Select-Object -Last 1)
+    $unlike = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/like" 'DELETE' $null $viewerHeaders
+    $likeRowsAfterUnlike = ((& docker exec vt-mysql mysql -uvt -pchange_me_vt -D vt -N -e "select count(*) from video_like l join video v on v.id = l.video_id where v.public_id = '$($card.videoPublicId)'" 2>$null) | Select-Object -Last 1)
+}
+$like1Liked = if ($like1) { ($like1.Body | ConvertFrom-Json).data.liked } else { $null }
+$like2Liked = if ($like2) { ($like2.Body | ConvertFrom-Json).data.liked } else { $null }
+$unlikeLiked = if ($unlike) { ($unlike.Body | ConvertFrom-Json).data.liked } else { $null }
+if ($like1Liked -eq $true -and $like2Liked -eq $true -and "$likeRowsAfterTwo".Trim() -eq '1' `
+        -and $unlikeLiked -eq $false -and "$likeRowsAfterUnlike".Trim() -eq '0') {
+    Pass '22 点赞幂等' '两次 like 仅 1 行；取消后归零'
+} else {
+    Fail '22 点赞幂等' "liked=$like1Liked/$like2Liked rows=$likeRowsAfterTwo → liked=$unlikeLiked rows=$likeRowsAfterUnlike"
+}
+
+# 23. 评论：发表 → 列表 → 回复 → 他人删 404 → 作者软删 → 空内容 7002
+$commentId = $null
+$replyId = $null
+$listHasComment = $false
+$replyOk = $false
+$otherDeleteCode = 0
+$selfDeleteCode = 0
+$commentStatusAfterDelete = ''
+$blankCommentCode = 0
+if ($card -and $viewerToken) {
+    $created = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/comments" 'POST' (@{
+            content = '冒烟评论，写得不错'
+        } | ConvertTo-Json) $viewerHeaders
+    if ($created.Code -eq 200 -and $created.Body -match '"code":0') {
+        $commentId = ($created.Body | ConvertFrom-Json).data.publicId
+    }
+    $list = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/comments?limit=20" 'GET' $null $viewerHeaders
+    if ($list.Code -eq 200) {
+        $listHasComment = @(($list.Body | ConvertFrom-Json).data.items | Where-Object { $_.publicId -eq $commentId }).Count -eq 1
+    }
+    $reply = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/comments" 'POST' (@{
+            content = '冒烟回复'; parentCommentPublicId = $commentId
+        } | ConvertTo-Json) $viewerHeaders
+    if ($reply.Code -eq 200 -and $reply.Body -match '"code":0') {
+        $replyId = ($reply.Body | ConvertFrom-Json).data.publicId
+        $replyOk = ($reply.Body | ConvertFrom-Json).data.parentPublicId -eq $commentId
+    }
+    $otherDelete = Get-StatusCode "$ApiBase/api/v1/user/comments/$commentId" 'DELETE' $null $authorHeaders
+    $otherDeleteCode = $otherDelete.Code
+    $blank = Get-StatusCode "$ApiBase/api/v1/user/videos/$($card.videoPublicId)/comments" 'POST' (@{
+            content = '   '
+        } | ConvertTo-Json) $viewerHeaders
+    if ($blank.Body -match '"code":7002') { $blankCommentCode = 7002 }
+    $selfDelete = Get-StatusCode "$ApiBase/api/v1/user/comments/$commentId" 'DELETE' $null $viewerHeaders
+    $selfDeleteCode = $selfDelete.Code
+    $commentStatusAfterDelete = ((& docker exec vt-mysql mysql -uvt -pchange_me_vt -D vt -N -e "select status from video_comment where public_id = '$commentId'" 2>$null) | Select-Object -Last 1)
+}
+if ($commentId -and $listHasComment -and $replyOk -and $otherDeleteCode -eq 404 -and $blankCommentCode -eq 7002 `
+        -and $selfDeleteCode -eq 200 -and "$commentStatusAfterDelete".Trim() -eq 'DELETED') {
+    Pass '23 评论闭环' '发表/列表/回复；他人删 404；作者软删 DELETED；空内容 7002'
+} else {
+    Fail '23 评论闭环' "id=$commentId list=$listHasComment reply=$replyOk other=$otherDeleteCode blank=$blankCommentCode self=$selfDeleteCode status=$commentStatusAfterDelete"
+}
+
+# 24. 不感兴趣即时过滤 + 推荐令牌合法/被篡改
+$profileOk = $false
+$tamperedHttp = 0
+$tamperedCode = 0
+$notInterestedOk = $false
+$feedAfterIds = @()
+$behaviorRows = 0
+if ($card -and $viewerToken) {
+    $profile = Get-StatusCode "$ApiBase/api/v1/user/recommend-profiles/$($card.recommendToken)" 'GET' $null $viewerHeaders
+    if ($profile.Code -eq 200) {
+        $profileData = ($profile.Body | ConvertFrom-Json).data
+        $profileOk = $profileData.publicId -eq $card.author.publicId
+    }
+
+    # 篡改 MAC 段首字符：末位 base64 有冗余位，改末位可能解码出同一串
+    $parts = ([string]$card.recommendToken) -split '\.'
+    $macText = $parts[1]
+    $firstChar = $macText.Substring(0, 1)
+    $replacement = if ($firstChar -eq 'A') { 'B' } else { 'A' }
+    $tamperedToken = $parts[0] + '.' + $replacement + $macText.Substring(1)
+    $tampered = Get-StatusCode "$ApiBase/api/v1/user/recommend-profiles/$tamperedToken" 'GET' $null $viewerHeaders
+    $tamperedHttp = $tampered.Code
+    if ($tampered.Body -match '"code":7001') { $tamperedCode = 7001 }
+
+    $mark = Get-StatusCode "$ApiBase/api/v1/user/feed/not-interested" 'POST' (@{
+            videoPublicId = $card.videoPublicId; reasonCode = 'SMOKE'
+        } | ConvertTo-Json) $viewerHeaders
+    $feedAfter = Get-StatusCode "$ApiBase/api/v1/user/feed?limit=10" 'GET' $null $viewerHeaders
+    if ($feedAfter.Code -eq 200) {
+        $feedAfterIds = @(($feedAfter.Body | ConvertFrom-Json).data.items | ForEach-Object { $_.videoPublicId })
+    }
+    $behaviorRows = ((& docker exec vt-mysql mysql -uvt -pchange_me_vt -D vt -N -e "select count(*) from user_behavior_event b join video v on v.id = b.video_id where v.public_id = '$($card.videoPublicId)' and b.action = 'NOT_INTERESTED'" 2>$null) | Select-Object -Last 1)
+    $notInterestedOk = $mark.Code -eq 200 -and ($feedAfterIds -notcontains $card.videoPublicId) -and "$behaviorRows".Trim() -match '^[1-9]\d*$'
+}
+if ($profileOk -and $tamperedHttp -eq 403 -and $tamperedCode -eq 7001 -and $notInterestedOk) {
+    Pass '24 不感兴趣与令牌' '令牌换资料 OK；篡改 403+7001；标记后立即消失且行为落库'
+} else {
+    Fail '24 不感兴趣与令牌' "profile=$profileOk tampered=$tamperedHttp/$tamperedCode marked=$notInterestedOk rows=$behaviorRows after=$($feedAfterIds.Count)"
 }
 
 Remove-Item $script:testVideoFile -Force -ErrorAction SilentlyContinue

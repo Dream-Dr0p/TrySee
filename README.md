@@ -2,7 +2,7 @@
 
 视频社交产品的迭代 0 脚手架：后端是可运行的 Spring Boot 单体，前端是用户端 + 管理端两个独立应用，基础设施用 Docker Compose 一键起。
 
-当前状态：**迭代 2 已完成**。账号/画像、视频上传、转码、人工审核与播放鉴权已闭环，推荐流留迭代 3。
+当前状态：**迭代 3 已完成**。账号/画像、视频上传与审核、推荐流（四路召回 + 五因子打分 + Redis 快照 + 推荐令牌）与互动（点赞/评论/不感兴趣）已闭环，站内通知与私信留迭代 4。
 
 ## 技术栈
 
@@ -59,7 +59,7 @@ pnpm dev:admin     # http://localhost:5174/admin/login
 ## 验证
 
 ```powershell
-.\scripts\smoke.ps1            # 18 条冒烟：容器 → 迁移 → 鉴权 → 上传/转码/审核/播放
+.\scripts\smoke.ps1            # 24 条冒烟：容器 → 迁移 → 鉴权 → 上传/审核/播放 → 推荐流/互动/令牌
 .\scripts\openapi-check.ps1    # 契约结构 → 重新生成 → 客户端可编译
 cd services\vt-server; .\mvnw.cmd verify   # 单测 + ArchUnit + Flyway 迁移
 ```
@@ -67,6 +67,8 @@ cd services\vt-server; .\mvnw.cmd verify   # 单测 + ArchUnit + Flyway 迁移
 冒烟第 7、8 条是真正的架构验收：**未实现接口返回 404 而不是 401**（证明鉴权链通）、**admin token 打用户端接口必须 403**（证明两端隔离）。
 
 第 14–18 条覆盖迭代 2：MinIO POST policy 直传、ffmpeg 自动转码、管理端审核、Range 播放、私密/拒绝/下架/删除的 404 语义与状态负数。第 14 条起需要宿主机 `ffmpeg/ffprobe`（路径见 `.env` 的 `MEDIA_FFMPEG_PATH` / `MEDIA_FFPROBE_PATH`）。
+
+第 19–24 条覆盖迭代 3：推荐流契约与令牌不透明、HMAC 游标翻页、快照被删后 `410 + 4100`、24 小时曝光去重、点赞幂等、评论软删闭环、不感兴趣即时过滤。推荐令牌密钥见 `.env` 的 `RECOMMEND_TOKEN_SECRET`（留空则回落 `JWT_SECRET`，仅供本地）。
 
 ## 契约优先流程
 
@@ -100,4 +102,4 @@ docker compose -f docker-compose.yml -f docker-compose.full.yml up -d --build
 
 ## 下一步
 
-迭代 3：推荐流（召回/过滤/打分、Redis 快照、推荐令牌），详见 [架构规划](docs/架构规划.md)。
+迭代 4：站内通知、私信（复用推荐令牌换取作者资料）、举报与拉黑，详见 [架构规划](docs/架构规划.md)。

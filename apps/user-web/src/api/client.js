@@ -2,7 +2,10 @@ import {
   InterestTagApi,
   TOKEN_KEYS,
   UserAuthApi,
+  UserFeedApi,
+  UserInteractionApi,
   UserProfileApi,
+  UserRecommendProfileApi,
   UserSmsApi,
   UserVideoApi,
   createApiClient,
@@ -18,3 +21,6 @@ export const userAuthApi = new UserAuthApi(userClient);
 export const userProfileApi = new UserProfileApi(userClient);
 export const interestTagApi = new InterestTagApi(userClient);
 export const userVideoApi = new UserVideoApi(userClient);
+export const userFeedApi = new UserFeedApi(userClient);
+export const userInteractionApi = new UserInteractionApi(userClient);
+export const userRecommendProfileApi = new UserRecommendProfileApi(userClient);

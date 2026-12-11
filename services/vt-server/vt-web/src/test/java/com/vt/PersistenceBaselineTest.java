@@ -32,7 +32,7 @@ class PersistenceBaselineTest {
     private static final String PASSWORD = System.getenv().getOrDefault("MYSQL_PASSWORD", "change_me_vt");
 
     @Test
-    void iterationTwoMigrationShouldCreateThirteenBusinessTables() throws Exception {
+    void iterationThreeMigrationShouldCreateSeventeenBusinessTables() throws Exception {
         Connection connection;
         try {
             connection = DriverManager.getConnection(URL, USER, PASSWORD);
@@ -51,7 +51,8 @@ class PersistenceBaselineTest {
             assertThat(tableNames(connection))
                     .contains("admin_role", "admin_user", "admin_user_role", "interest_tag", "audit_log",
                             "user", "user_interest", "user_avatar", "notification",
-                            "video", "video_tag", "transcode_task", "video_review")
+                            "video", "video_tag", "transcode_task", "video_review",
+                            "video_like", "video_comment", "user_behavior_event", "recommendation_exposure")
                     .contains("flyway_schema_history");
 
             assertThat(rowCount(connection, "admin_role")).isEqualTo(2);

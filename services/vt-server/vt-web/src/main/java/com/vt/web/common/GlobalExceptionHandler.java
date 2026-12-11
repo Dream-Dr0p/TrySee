@@ -84,15 +84,21 @@ public class GlobalExceptionHandler {
                 || errorCode == ErrorCode.BAD_CREDENTIALS) {
             return HttpStatus.UNAUTHORIZED;
         }
-        if (errorCode == ErrorCode.CLIENT_TYPE_MISMATCH || errorCode == ErrorCode.FORBIDDEN) {
+        if (errorCode == ErrorCode.CLIENT_TYPE_MISMATCH || errorCode == ErrorCode.FORBIDDEN
+                || errorCode == ErrorCode.RECOMMEND_TOKEN_INVALID) {
             return HttpStatus.FORBIDDEN;
         }
-        if (errorCode == ErrorCode.NOT_FOUND || errorCode == ErrorCode.FEED_SESSION_EXPIRED) {
+        if (errorCode == ErrorCode.NOT_FOUND) {
             return HttpStatus.NOT_FOUND;
+        }
+        // 快照过期是「刷新即可」，必须与 401/403 明确区分，不能让前端误判为掉登录
+        if (errorCode == ErrorCode.FEED_SESSION_EXPIRED) {
+            return HttpStatus.GONE;
         }
         if (errorCode == ErrorCode.PARAM_INVALID || errorCode == ErrorCode.INTEREST_COUNT_INVALID
                 || errorCode == ErrorCode.AVATAR_INVALID || errorCode == ErrorCode.SMS_CODE_INVALID
-                || errorCode == ErrorCode.VIDEO_UPLOAD_INVALID || errorCode == ErrorCode.VIDEO_TAG_INVALID) {
+                || errorCode == ErrorCode.VIDEO_UPLOAD_INVALID || errorCode == ErrorCode.VIDEO_TAG_INVALID
+                || errorCode == ErrorCode.COMMENT_INVALID) {
             return HttpStatus.BAD_REQUEST;
         }
         if (errorCode == ErrorCode.RATE_LIMITED || errorCode == ErrorCode.SMS_SEND_TOO_FREQUENT) {

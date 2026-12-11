@@ -40,12 +40,13 @@ public final class Video {
     private Long sizeBytes;
     private String rejectReasonCode;
     private String rejectReasonText;
+    private Instant publishedAt;
     private boolean deleted;
 
     private Video(long id, String publicId, long userId, String title, String description,
                    VideoVisibility visibility, VideoStatus status, String originalKey, String playKey,
                    String coverKey, Long durationMs, Long sizeBytes, String rejectReasonCode,
-                   String rejectReasonText, boolean deleted, Instant createdAt) {
+                   String rejectReasonText, Instant publishedAt, boolean deleted, Instant createdAt) {
         this.id = id;
         this.publicId = publicId;
         this.userId = userId;
@@ -60,6 +61,7 @@ public final class Video {
         this.sizeBytes = sizeBytes;
         this.rejectReasonCode = rejectReasonCode;
         this.rejectReasonText = rejectReasonText;
+        this.publishedAt = publishedAt;
         this.deleted = deleted;
         this.createdAt = createdAt;
     }
@@ -76,18 +78,18 @@ public final class Video {
         }
         return new Video(0L, publicId, userId, title.trim(),
                 description == null || description.isBlank() ? null : description.trim(),
-                visibility, VideoStatus.UPLOADING, originalKey, null, null, null, null, null, null,
+                visibility, VideoStatus.UPLOADING, originalKey, null, null, null, null, null, null, null,
                 false, Instant.EPOCH);
     }
 
     public static Video restore(long id, String publicId, long userId, String title, String description,
                                 VideoVisibility visibility, VideoStatus status, String originalKey,
                                 String playKey, String coverKey, Long durationMs, Long sizeBytes,
-                                String rejectReasonCode, String rejectReasonText, boolean deleted,
-                                Instant createdAt) {
+                                String rejectReasonCode, String rejectReasonText, Instant publishedAt,
+                                boolean deleted, Instant createdAt) {
         return new Video(id, publicId, userId, title, description, visibility, status, originalKey,
-                playKey, coverKey, durationMs, sizeBytes, rejectReasonCode, rejectReasonText, deleted,
-                createdAt);
+                playKey, coverKey, durationMs, sizeBytes, rejectReasonCode, rejectReasonText, publishedAt,
+                deleted, createdAt);
     }
 
     /** 申请视频上传凭证时改写原始对象 key（含扩展名），仅 UPLOADING 允许。 */
@@ -140,12 +142,15 @@ public final class Video {
         this.status = VideoStatus.TRANSCODING;
     }
 
-    /** 审核通过：PUBLIC → PUBLISHED，PRIVATE → APPROVED。 */
+    /** 审核通过：PUBLIC → PUBLISHED，PRIVATE → APPROVED；同时记录首次发布时间。 */
     public void approve() {
         requireStatus("审核通过", VideoStatus.PENDING_REVIEW);
         this.status = visibility == VideoVisibility.PUBLIC ? VideoStatus.PUBLISHED : VideoStatus.APPROVED;
         this.rejectReasonCode = null;
         this.rejectReasonText = null;
+        if (this.publishedAt == null) {
+            this.publishedAt = Instant.now();
+        }
     }
 
     /** 审核拒绝：PENDING_REVIEW → REJECTED，原因码必填且必须是固定枚举。 */
@@ -280,6 +285,10 @@ public final class Video {
 
     public String rejectReasonText() {
         return rejectReasonText;
+    }
+
+    public Instant publishedAt() {
+        return publishedAt;
     }
 
     public boolean deleted() {

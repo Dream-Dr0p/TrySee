@@ -13,7 +13,10 @@ export {
   AdminVideoApi,
   InterestTagApi,
   UserAuthApi,
+  UserFeedApi,
+  UserInteractionApi,
   UserProfileApi,
+  UserRecommendProfileApi,
   UserSmsApi,
   UserVideoApi,
 } from "./generated/index.js";

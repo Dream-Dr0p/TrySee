@@ -6,7 +6,7 @@ import { RouterLink, RouterView } from "vue-router";
   <div class="min-h-screen bg-[var(--vt-color-bg)]">
     <header class="flex items-center justify-between px-6 py-4">
       <RouterLink to="/" class="text-lg font-semibold text-[var(--vt-color-text)]">视探</RouterLink>
-      <span class="text-xs text-[var(--vt-color-text-disabled)]">迭代 2 · 视频上传与审核</span>
+      <span class="text-xs text-[var(--vt-color-text-disabled)]">迭代 3 · 推荐流与互动</span>
     </header>
 
     <RouterView />

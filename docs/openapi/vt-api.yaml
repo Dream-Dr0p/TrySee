@@ -25,6 +25,12 @@ tags:
     description: 用户端视频（上传、我的视频、播放鉴权）
   - name: adminVideo
     description: 管理端视频审核（队列、详情、通过、拒绝、下架）
+  - name: userFeed
+    description: 用户端推荐流（快照 + 游标翻页 + 不感兴趣）
+  - name: userInteraction
+    description: 用户端互动（点赞、评论）
+  - name: userRecommendProfile
+    description: 凭推荐令牌读取作者最小公开资料（迭代 4 聊天入口复用）
 
 paths:
   /api/v1/auth/sms-code:
@@ -650,6 +656,195 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  # ── 用户端推荐流 ──────────────────────────────────────────
+  /api/v1/user/feed:
+    get:
+      operationId: getFeed
+      tags: [userFeed]
+      x-client: user
+      summary: 推荐流（无 cursor 建新快照；快照过期 410 + 4100）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10, default: 10 }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedPageResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/feed/not-interested:
+    post:
+      operationId: markFeedNotInterested
+      tags: [userFeed]
+      x-client: user
+      summary: 不感兴趣（立即删快照并永久过滤）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotInterestedRequest' }
+      responses:
+        '200':
+          description: 已记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  # ── 用户端互动：点赞 ──────────────────────────────────────
+  /api/v1/user/videos/{publicId}/like:
+    post:
+      operationId: likeVideo
+      tags: [userInteraction]
+      x-client: user
+      summary: 点赞（幂等；不可见视频 404）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeResultResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unlikeVideo
+      tags: [userInteraction]
+      x-client: user
+      summary: 取消点赞（幂等）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeResultResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  # ── 用户端互动：评论 ──────────────────────────────────────
+  /api/v1/user/videos/{publicId}/comments:
+    get:
+      operationId: listVideoComments
+      tags: [userInteraction]
+      x-client: user
+      summary: 一级评论（时间倒序，回复内嵌升序前 2 条）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommentPageResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createVideoComment
+      tags: [userInteraction]
+      x-client: user
+      summary: 发表评论或回复（1–500 字；父评论必须属于同一视频）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCommentRequest' }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommentResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/user/comments/{publicId}:
+    delete:
+      operationId: deleteVideoComment
+      tags: [userInteraction]
+      x-client: user
+      summary: 删除我的评论（软删，父评论删除时回复一并标记）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlainResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  # ── 推荐令牌换取最小公开资料 ──────────────────────────────
+  /api/v1/user/recommend-profiles/{recommendToken}:
+    get:
+      operationId: getRecommendProfile
+      tags: [userRecommendProfile]
+      x-client: user
+      summary: 凭推荐令牌读取作者最小公开资料（令牌校验失败 7001）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: recommendToken
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecommendProfileResponse' }
+        default:
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1081,3 +1276,177 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/PlayInfo' }
+
+    # ── 推荐流与互动（迭代 3）──────────────────────────────
+    FeedAuthor:
+      type: object
+      required: [publicId, nickname]
+      properties:
+        publicId:
+          type: string
+        nickname:
+          type: string
+        avatarUrl:
+          type: string
+          description: 同源相对路径，不返回外链
+
+    FeedCard:
+      type: object
+      required: [videoPublicId, author, reasonKey, likeLevel, liked, commentCount, recommendToken]
+      properties:
+        videoPublicId:
+          type: string
+        playUrl:
+          type: string
+          description: 120 秒 presigned GET，出页时现签
+        coverUrl:
+          type: string
+          description: 10 分钟 presigned GET，出页时现签
+        durationMs:
+          type: integer
+          format: int64
+        author: { $ref: '#/components/schemas/FeedAuthor' }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/InterestTag' }
+        reasonKey:
+          type: string
+          description: 推荐理由键，中文由前端映射（interest / new.creator / fresh / explore）
+        reasonParams:
+          type: array
+          items: { type: string }
+        likeLevel:
+          type: string
+          enum: [NONE, LOW, MEDIUM, HIGH]
+        liked:
+          type: boolean
+        commentCount:
+          type: integer
+        recommendToken:
+          type: string
+          description: HMAC 推荐令牌，10 分钟有效；仅推荐流返回
+
+    FeedPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FeedCard' }
+        nextCursor:
+          type: string
+        hasMore:
+          type: boolean
+        sessionId:
+          type: string
+          description: 快照会话标识，下拉刷新即换新会话
+
+    NotInterestedRequest:
+      type: object
+      required: [videoPublicId]
+      properties:
+        videoPublicId:
+          type: string
+        reasonCode:
+          type: string
+          maxLength: 32
+          description: 可选，前端只做埋点归类
+
+    LikeResult:
+      type: object
+      required: [liked, likeLevel]
+      properties:
+        liked:
+          type: boolean
+        likeLevel:
+          type: string
+          enum: [NONE, LOW, MEDIUM, HIGH]
+
+    VideoComment:
+      type: object
+      required: [publicId, author, content, createdAt, replyCount]
+      properties:
+        publicId:
+          type: string
+        author: { $ref: '#/components/schemas/FeedAuthor' }
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        parentPublicId:
+          type: string
+        replies:
+          type: array
+          description: 一级评论内嵌前 2 条回复（升序）
+          items: { $ref: '#/components/schemas/VideoComment' }
+        replyCount:
+          type: integer
+
+    CommentPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/VideoComment' }
+        nextCursor:
+          type: string
+        hasMore:
+          type: boolean
+
+    CreateCommentRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 500
+        parentCommentPublicId:
+          type: string
+          description: 回复某一级评论时必填，且必须属于同一视频
+
+    RecommendProfile:
+      type: object
+      required: [publicId, nickname]
+      properties:
+        publicId:
+          type: string
+        nickname:
+          type: string
+        avatarUrl:
+          type: string
+
+    FeedPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/FeedPage' }
+
+    LikeResultResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LikeResult' }
+
+    CommentPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CommentPage' }
+
+    CommentResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/VideoComment' }
+
+    RecommendProfileResponse:
+      allOf:
+        - $ref: '#/components/schemas/PlainResponse'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/RecommendProfile' }

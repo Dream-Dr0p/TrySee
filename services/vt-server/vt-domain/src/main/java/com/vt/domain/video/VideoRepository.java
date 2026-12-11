@@ -5,6 +5,7 @@ import com.vt.domain.interest.InterestTag;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 视频仓储端口。所有查询默认过滤 deleted_at IS NULL，由实现显式保证。
@@ -30,4 +31,7 @@ public interface VideoRepository {
     void replaceTags(long videoId, List<Long> tagIds);
 
     List<InterestTag> findTags(long videoId);
+
+    /** 出页前兜底：返回仍然处于 PUBLISHED + PUBLIC 的视频 publicId。 */
+    Set<String> findPublishedPublicIds(List<String> publicIds);
 }

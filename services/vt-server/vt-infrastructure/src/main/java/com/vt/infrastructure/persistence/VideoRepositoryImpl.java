@@ -15,8 +15,10 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class VideoRepositoryImpl implements VideoRepository {
@@ -69,6 +71,8 @@ public class VideoRepositoryImpl implements VideoRepository {
         po.setCoverKey(video.coverKey());
         po.setDurationMs(video.durationMs() == null ? null : video.durationMs().intValue());
         po.setSizeBytes(video.sizeBytes());
+        po.setPublishedAt(video.publishedAt() == null ? null
+                : LocalDateTime.ofInstant(video.publishedAt(), ZoneOffset.UTC));
         videoMapper.insert(po);
         return toDomain(videoMapper.selectById(po.getId()));
     }
@@ -87,6 +91,8 @@ public class VideoRepositoryImpl implements VideoRepository {
                 .set(VideoPO::getSizeBytes, video.sizeBytes())
                 .set(VideoPO::getRejectReasonCode, video.rejectReasonCode())
                 .set(VideoPO::getRejectReasonText, video.rejectReasonText())
+                .set(VideoPO::getPublishedAt, video.publishedAt() == null ? null
+                        : LocalDateTime.ofInstant(video.publishedAt(), ZoneOffset.UTC))
                 .set(VideoPO::getDeletedAt, video.deleted() ? LocalDateTime.now(ZoneOffset.UTC) : null));
     }
 
@@ -131,6 +137,14 @@ public class VideoRepositoryImpl implements VideoRepository {
         return videoTagMapper.findTags(videoId).stream().map(VideoRepositoryImpl::toTag).toList();
     }
 
+    @Override
+    public Set<String> findPublishedPublicIds(List<String> publicIds) {
+        if (publicIds == null || publicIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(videoMapper.selectPublishedPublicIds(publicIds));
+    }
+
     private Video toDomain(VideoPO po) {
         return Video.restore(
                 po.getId(),
@@ -147,6 +161,7 @@ public class VideoRepositoryImpl implements VideoRepository {
                 po.getSizeBytes(),
                 po.getRejectReasonCode(),
                 po.getRejectReasonText(),
+                po.getPublishedAt() == null ? null : po.getPublishedAt().toInstant(ZoneOffset.UTC),
                 po.getDeletedAt() != null,
                 po.getCreatedAt() == null ? Instant.EPOCH : po.getCreatedAt().toInstant(ZoneOffset.UTC));
     }
